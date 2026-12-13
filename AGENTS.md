@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**waymark** (`git waymark`) is a Rust CLI that gives humans a higher-level, accurate view of the changes in a commit so attention goes where it is needed. Read `docs/purpose.md` and `docs/architecture.md` before making architectural decisions.
+**waymark** (`git waymark`) is a Rust CLI that gives humans a higher-level, accurate view of the changes in a commit so attention goes where it is needed. Read `docs/README.md`, `docs/explanation/purpose.md`, and `docs/explanation/architecture.md` before making architectural decisions.
 
 ## Guiding Principle
 

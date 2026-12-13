@@ -23,8 +23,12 @@ git waymark query "<cypher>"            # run Cypher 25 queries against the loca
 
 ## Documentation
 
-- [Purpose & Goals](docs/purpose.md)
-- [Architecture Overview](docs/architecture.md)
+Organized using [Diátaxis](https://diataxis.fr/) — see [docs/README.md](docs/README.md):
+
+- [Purpose & Goals](docs/explanation/purpose.md)
+- [Architecture Overview](docs/explanation/architecture.md)
+- [v0 `git waymark diff` Specification](docs/reference/cli-diff-v0.md)
+- [Decision 0001: v0 MVP Scope](docs/explanation/decisions/0001-v0-mvp-scope.md)
 
 ## Development
 
