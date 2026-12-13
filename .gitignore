@@ -1,0 +1,6 @@
+/target
+*.rl
+*.scip
+.DS_Store
+*.swp
+*~
