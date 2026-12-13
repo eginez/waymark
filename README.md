@@ -29,6 +29,8 @@ Organized using [Diátaxis](https://diataxis.fr/) — see [docs/README.md](docs/
 - [Architecture Overview](docs/explanation/architecture.md)
 - [v0 `git waymark diff` Specification](docs/reference/cli-diff-v0.md)
 - [Decision 0001: v0 MVP Scope](docs/explanation/decisions/0001-v0-mvp-scope.md)
+- [Decision 0002: Semantic Extraction & First Target Language](docs/explanation/decisions/0002-semantic-extraction.md)
+- [Decision 0003: Storage, Relate Lifecycle, and Git Access](docs/explanation/decisions/0003-storage-and-git-access.md)
 
 ## Development
 

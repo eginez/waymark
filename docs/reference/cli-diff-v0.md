@@ -5,8 +5,12 @@ Deterministic, symbol-level semantic diff and noise collapse for Git revision ra
 ## Synopsis
 
 ```text
+git waymark init
 git waymark diff [RANGE | REV] [--json] [--show-noise]
+git waymark query "<cypher>"
 ```
+
+`git waymark init` must be run once per repository to create `.git/waymark/graph.rl` before running `diff` or `query`.
 
 ## Revision Inputs
 
@@ -50,7 +54,8 @@ Output is grouped by attention tier so reviewers see high-signal changes first:
 1. **Signature Changes** (with inline `-` / `+` signature diffs)
 2. **Logic Changes**
 3. **Added / Removed**
-4. **Collapsed Noise Summary** (counts of moved/renamed and cosmetic symbols, plus count of non-code/unsupported files)
+4. **Imports** (compact list of genuinely added/removed imports; reordering/formatting collapsed as cosmetic)
+5. **Collapsed Noise Summary** (counts of moved/renamed and cosmetic symbols, plus count of non-code/unsupported files)
 
 ```text
 waymark diff main..HEAD (12 code files, 48 symbols touched)
@@ -70,6 +75,10 @@ LOGIC CHANGES (3)
 ADDED / REMOVED (2)
   + fn billing::retry_with_backoff  src/billing.rs:134
   - fn auth::legacy_verify  src/auth.rs:201
+
+IMPORTS (2)
+  + crate::retry::Backoff  src/billing.rs:4
+  - crate::auth::legacy::LegacyClaims  src/auth.rs:2
 
 COLLAPSED NOISE (41 symbols — pass --show-noise to expand)
   14 moved/renamed · 27 cosmetic/formatting
