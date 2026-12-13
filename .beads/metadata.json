@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "waymark",
+  "project_id": "3fa058dd-5df8-4a3a-a3aa-927dfc01d2a7"
+}
