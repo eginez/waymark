@@ -25,6 +25,75 @@ cargo install --git https://github.com/eginez/waymark --locked
 
 Both install `waymark` and `git-waymark` (so `git waymark ...` works natively).
 
+## Examples
+
+### Semantic diff of a branch or PR (zero setup)
+
+```bash
+git waymark diff main..HEAD
+```
+
+```text
+waymark diff main..HEAD (12 code files, 48 symbols touched)
+
+────────────────────────────────────────────────────────────
+src/auth.rs
+  signatures:
+    fn auth::verify_token
+      - pub fn verify_token(token: &str) -> Result<Claims>
+      + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
+  logic:
+    fn auth::refresh_session  +5 -3
+  added / removed:
+    - fn auth::legacy_verify  -9
+  imports:
+    - crate::auth::legacy::LegacyClaims
+
+────────────────────────────────────────────────────────────
+src/billing.rs
+  logic:
+    fn billing::charge_card  +4 -2
+  added / removed:
+    + fn billing::retry_with_backoff  +12
+  imports:
+    + crate::retry::Backoff
+
+COLLAPSED NOISE (41 symbols — pass --show-noise to expand)
+  14 moved/renamed · 27 cosmetic/formatting
+  + 5 non-code / unsupported files
+```
+
+Files are ordered by highest attention tier first (`signatures` → `logic` → `added / removed` → `imports`). In a terminal, changed spans in signatures are highlighted inline (`--color auto|always|never`).
+
+### Diff another repository on demand
+
+```bash
+git waymark -C ../other-repo diff HEAD~10..main
+```
+
+### Expand collapsed noise or emit JSON
+
+```bash
+git waymark diff main..HEAD --show-noise
+git waymark diff main..HEAD --json
+```
+
+### Persist locally and query with Cypher
+
+```bash
+git waymark init
+git waymark diff main..HEAD
+git waymark query "MATCH (b:Blob)-[:CONTAINS]->(s:Symbol) RETURN s.kind AS kind, count(s) AS symbols"
+```
+
+```text
+kind   | symbols
+-------+--------
+fn     | 42
+struct | 8
+use    | 31
+```
+
 ## CLI (v0)
 
 ```bash
@@ -49,9 +118,10 @@ Organized using [Diátaxis](https://diataxis.fr/) — see [docs/README.md](docs/
 
 ## Development
 
-> **Status:** Early bootstrap.
+> **Status:** `v0.1.0` — Rust symbol-level semantic diff, noise collapse, embedded Relate graph, and Cypher queries.
 
 ```bash
+cargo fmt --check
 cargo check --all-targets
 cargo test
 cargo clippy --all-targets -- -D warnings
