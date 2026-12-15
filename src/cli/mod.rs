@@ -9,7 +9,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use crate::error::{Result, WaymarkError};
 
-pub use run::run;
+pub use run::{dispatch, report_exit, run};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
 pub enum ColorMode {
@@ -200,5 +200,23 @@ mod tests {
 
         let resolved = ensure_initialized(dir.path()).expect("initialized repo should succeed");
         assert_eq!(resolved, expected);
+    }
+
+    #[test]
+    fn dispatch_and_report_exit_handle_errors_outside_git_repo() {
+        let dir = tempdir().expect("tempdir");
+        let cli = Cli {
+            repo: Some(dir.path().to_path_buf()),
+            color: ColorMode::Never,
+            command: Command::Init,
+        };
+        assert_eq!(
+            super::run::report_exit(super::run::dispatch(&cli)),
+            std::process::ExitCode::FAILURE
+        );
+        assert_eq!(
+            super::run::report_exit(Ok(String::new())),
+            std::process::ExitCode::SUCCESS
+        );
     }
 }

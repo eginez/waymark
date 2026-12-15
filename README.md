@@ -11,14 +11,29 @@ It is a deterministic, zero-token Rust CLI that pairs Git history with code sema
 - **Function lineage (`git waymark log`):** Tracks how functions move, rename, split, and change behavior across commits, with terminal and Mermaid diagram output.
 - **Zero-infrastructure sync:** Stores immutable, SHA-keyed per-commit index deltas under a custom Git ref (`refs/waymark/index`) so indexes sync with `git push`/`git pull` and merge conflict-free into `.git/waymark/graph.rl`.
 
-## Planned CLI
+## Install
 
 ```bash
-git waymark init                        # set up .git/waymark/graph.rl, hooks, and refs/waymark/*
-git waymark index                       # index or backfill commits
-git waymark diff [base..head]           # semantic diff, heatmap, flow delta, and blast radius
-git waymark log <symbol> [--mermaid]    # function lineage across commits
-git waymark query "<cypher>"            # run Cypher 25 queries against the local graph
+curl -fsSL https://github.com/eginez/waymark/releases/latest/download/install.sh | sh
+```
+
+Or install from source with Cargo:
+
+```bash
+cargo install --git https://github.com/eginez/waymark --locked
+```
+
+Both install `waymark` and `git-waymark` (so `git waymark ...` works natively).
+
+## CLI (v0)
+
+```bash
+git waymark diff [base..head]           # on-demand semantic diff (no init required)
+git waymark diff --show-noise           # expand collapsed moved/renamed/cosmetic items
+git waymark diff --json                 # deterministic JSON output
+git waymark -C <path> diff [base..head] # diff another repository on demand
+git waymark init                        # persist local Relate graph at .git/waymark/graph.rl
+git waymark query "<cypher>"            # run Cypher queries against the local graph
 ```
 
 ## Documentation

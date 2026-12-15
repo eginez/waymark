@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::IsTerminal;
+use std::process::ExitCode;
 
 use crate::cli::partition::{BlobRef, partition_changed_files};
 use crate::cli::{Cli, ColorMode, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
@@ -9,11 +10,35 @@ use crate::diff::{DiffInput, compute_diff};
 use crate::domain::BlobSymbols;
 use crate::error::{Result, WaymarkError};
 use crate::extract::extractor_for;
-use crate::git::GitStore;
+use crate::git::{CliGitStore, GitStore};
 use crate::render::{
     render_diff_json, render_diff_terminal, render_query_json, render_query_terminal,
 };
 use crate::store::{GraphStore, MemoryStore, RelateStore};
+
+pub fn dispatch(cli: &Cli) -> Result<String> {
+    let git = match cli.repo.as_deref() {
+        Some(path) => CliGitStore::discover_from(path)?,
+        None => CliGitStore::discover()?,
+    };
+    run(cli, &git)
+}
+
+#[must_use]
+pub fn report_exit(result: Result<String>) -> ExitCode {
+    match result {
+        Ok(output) => {
+            if !output.is_empty() {
+                println!("{output}");
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 /// Executes a parsed CLI command against the given [`GitStore`] and returns stdout text.
 pub fn run(cli: &Cli, git: &dyn GitStore) -> Result<String> {
