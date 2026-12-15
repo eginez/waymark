@@ -1,7 +1,10 @@
 //! Terminal and JSON renderers for `DiffReport` and `QueryResult`.
 
 mod diff;
+mod group;
+mod noise;
 mod query;
+mod style;
 
 use crate::domain::DiffReport;
 use crate::error::Result;

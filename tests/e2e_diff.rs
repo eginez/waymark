@@ -4,7 +4,7 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use waymark::cli::{Cli, Command as CliCommand, DiffArgs, QueryArgs, run};
+use waymark::cli::{Cli, ColorMode, Command as CliCommand, DiffArgs, QueryArgs, run};
 use waymark::domain::DiffReport;
 use waymark::error::WaymarkError;
 use waymark::git::CliGitStore;
@@ -99,12 +99,14 @@ fn setup_repo() -> TempDir {
 }
 
 fn assert_terminal_diff(term_out: &str) {
-    assert!(term_out.contains("SIGNATURE CHANGES (1)"));
-    assert!(term_out.contains("verify_token"));
-    assert!(term_out.contains("LOGIC CHANGES (1)"));
-    assert!(term_out.contains("charge"));
-    assert!(term_out.contains("IMPORTS (1)"));
-    assert!(term_out.contains("std::path::PathBuf"));
+    assert!(term_out.contains("src/auth.rs"));
+    assert!(term_out.contains("signatures:"));
+    assert!(term_out.contains("fn verify_token"));
+    assert!(term_out.contains("src/billing.rs"));
+    assert!(term_out.contains("logic:"));
+    assert!(term_out.contains("fn charge"));
+    assert!(term_out.contains("imports:"));
+    assert!(term_out.contains("+ std::path::PathBuf"));
     assert!(term_out.contains("COLLAPSED NOISE"));
     assert!(term_out.contains("+ 1 non-code / unsupported file"));
 }
@@ -120,6 +122,14 @@ fn assert_json_report(json_out: &str) {
     assert!(report.cosmetic_count() >= 1);
 }
 
+fn make_cli(command: CliCommand) -> Cli {
+    Cli {
+        repo: None,
+        color: ColorMode::Never,
+        command,
+    }
+}
+
 #[test]
 fn diff_works_ephemerally_before_init_and_persists_after_init() {
     let dir = setup_repo();
@@ -130,32 +140,23 @@ fn diff_works_ephemerally_before_init_and_persists_after_init() {
         json: false,
         show_noise: false,
     };
-    let diff_cli = Cli {
-        repo: None,
-        command: CliCommand::Diff(DiffArgs {
-            range: default_diff.range.clone(),
-            ..default_diff
-        }),
-    };
+    let diff_cli = make_cli(CliCommand::Diff(DiffArgs {
+        range: default_diff.range.clone(),
+        ..default_diff
+    }));
 
     let ephemeral_out = run(&diff_cli, &git_store).expect("ephemeral diff should succeed");
     assert_terminal_diff(&ephemeral_out);
     assert!(!dir.path().join(".git/waymark/graph.rl").exists());
 
-    let query_cli = Cli {
-        repo: None,
-        command: CliCommand::Query(QueryArgs {
-            cypher: "MATCH (b:Blob) RETURN count(b) AS blobs".to_string(),
-            json: false,
-        }),
-    };
+    let query_cli = make_cli(CliCommand::Query(QueryArgs {
+        cypher: "MATCH (b:Blob) RETURN count(b) AS blobs".to_string(),
+        json: false,
+    }));
     let err = run(&query_cli, &git_store).expect_err("query before init should fail");
     assert!(matches!(err, WaymarkError::NotInitialized(_)));
 
-    let init_cli = Cli {
-        repo: None,
-        command: CliCommand::Init,
-    };
+    let init_cli = make_cli(CliCommand::Init);
     assert!(
         run(&init_cli, &git_store)
             .expect("init")
@@ -165,14 +166,11 @@ fn diff_works_ephemerally_before_init_and_persists_after_init() {
     let term_out = run(&diff_cli, &git_store).expect("persisted diff should succeed");
     assert_terminal_diff(&term_out);
 
-    let json_cli = Cli {
-        repo: None,
-        command: CliCommand::Diff(DiffArgs {
-            range: Some("HEAD~1..HEAD".to_string()),
-            json: true,
-            ..default_diff
-        }),
-    };
+    let json_cli = make_cli(CliCommand::Diff(DiffArgs {
+        range: Some("HEAD~1..HEAD".to_string()),
+        json: true,
+        ..default_diff
+    }));
     let json_out = run(&json_cli, &git_store).expect("json diff should succeed");
     assert_json_report(&json_out);
 

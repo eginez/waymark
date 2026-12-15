@@ -1,9 +1,10 @@
 //! Orchestration for `init`, `diff`, and `query` commands.
 
 use std::collections::{HashMap, HashSet};
+use std::io::IsTerminal;
 
 use crate::cli::partition::{BlobRef, partition_changed_files};
-use crate::cli::{Cli, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
+use crate::cli::{Cli, ColorMode, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
 use crate::diff::{DiffInput, compute_diff};
 use crate::domain::BlobSymbols;
 use crate::error::{Result, WaymarkError};
@@ -18,8 +19,18 @@ use crate::store::{GraphStore, MemoryStore, RelateStore};
 pub fn run(cli: &Cli, git: &dyn GitStore) -> Result<String> {
     match &cli.command {
         Command::Init => run_init(git),
-        Command::Diff(args) => run_diff(git, args),
+        Command::Diff(args) => run_diff(git, args, resolve_color(cli.color)),
         Command::Query(args) => run_query(git, args),
+    }
+}
+
+fn resolve_color(mode: ColorMode) -> bool {
+    match mode {
+        ColorMode::Always => true,
+        ColorMode::Never => false,
+        ColorMode::Auto => {
+            std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
+        }
     }
 }
 
@@ -55,7 +66,7 @@ fn open_diff_store(git: &dyn GitStore) -> Result<Box<dyn GraphStore>> {
     }
 }
 
-fn run_diff(git: &dyn GitStore, args: &DiffArgs) -> Result<String> {
+fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<String> {
     let store = open_diff_store(git)?;
 
     let range = git.resolve_range(args.range.as_deref())?;
@@ -82,7 +93,7 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs) -> Result<String> {
     if args.json {
         render_diff_json(&report)
     } else {
-        Ok(render_diff_terminal(&report, args.show_noise))
+        Ok(render_diff_terminal(&report, args.show_noise, use_color))
     }
 }
 

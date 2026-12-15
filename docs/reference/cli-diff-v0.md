@@ -27,6 +27,7 @@ git waymark [-C <PATH>] query "<cypher>"
 | Flag | Description |
 | --- | --- |
 | `-C <PATH>` | Run against the Git repository at `<PATH>` instead of the current working directory. |
+| `--color <auto\|always\|never>` | Control ANSI color output (defaults to `auto`, honoring TTY and `NO_COLOR`). |
 | `--json` | Emit deterministic, machine-readable JSON output. |
 | `--show-noise` | Expand collapsed `moved` / `renamed` / `cosmetic` symbols in terminal output. |
 
@@ -48,38 +49,32 @@ Each touched symbol in a supported code file is classified into one of the follo
 | `moved` / `renamed` | Symbol relocated or renamed without semantic body changes. | Collapsed (expandable via `--show-noise`) |
 | `cosmetic` | Formatting, whitespace, or comment-only change. | Collapsed (expandable via `--show-noise`) |
 
-## Terminal Output Layout (v0 Initial Iteration)
+## Terminal Output Layout (v0)
 
-Output is grouped by attention tier so reviewers see high-signal changes first:
-
-1. **Signature Changes** (with inline `-` / `+` signature diffs)
-2. **Logic Changes**
-3. **Added / Removed**
-4. **Imports** (compact list of genuinely added/removed imports; reordering/formatting collapsed as cosmetic)
-5. **Collapsed Noise Summary** (counts of moved/renamed and cosmetic symbols, plus count of non-code/unsupported files)
+Output is grouped by file and ordered by highest attention tier first (files with signature changes → logic changes → added/removed symbols → imports-only), with inline changed-span highlighting on signature diffs and a collapsed noise summary at the bottom:
 
 ```text
 waymark diff main..HEAD (12 code files, 48 symbols touched)
 
-SIGNATURE CHANGES (2)
-  fn auth::verify_token  src/auth.rs:42
-    - pub fn verify_token(token: &str) -> Result<Claims>
-    + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
-  struct config::Settings  src/config.rs:15
-    + field: max_retries: u32
+src/auth.rs
+  signatures:
+    fn auth::verify_token  :42
+      - pub fn verify_token(token: &str) -> Result<Claims>
+      + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
+  logic:
+    fn auth::refresh_session  :110
+  added / removed:
+    - fn auth::legacy_verify  :201
+  imports:
+    - crate::auth::legacy::LegacyClaims  :2
 
-LOGIC CHANGES (3)
-  fn billing::charge_card  src/billing.rs:88
-  fn auth::refresh_session  src/auth.rs:110
-  fn orders::apply_discount  src/orders.rs:64
-
-ADDED / REMOVED (2)
-  + fn billing::retry_with_backoff  src/billing.rs:134
-  - fn auth::legacy_verify  src/auth.rs:201
-
-IMPORTS (2)
-  + crate::retry::Backoff  src/billing.rs:4
-  - crate::auth::legacy::LegacyClaims  src/auth.rs:2
+src/billing.rs
+  logic:
+    fn billing::charge_card  :88
+  added / removed:
+    + fn billing::retry_with_backoff  :134
+  imports:
+    + crate::retry::Backoff  :4
 
 COLLAPSED NOISE (41 symbols — pass --show-noise to expand)
   14 moved/renamed · 27 cosmetic/formatting

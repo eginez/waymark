@@ -5,11 +5,19 @@ mod run;
 
 use std::path::{Path, PathBuf};
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 use crate::error::{Result, WaymarkError};
 
 pub use run::run;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
+pub enum ColorMode {
+    #[default]
+    Auto,
+    Always,
+    Never,
+}
 
 #[derive(Debug, PartialEq, Eq, Parser)]
 #[command(
@@ -20,6 +28,9 @@ pub struct Cli {
     /// Run as if waymark was started in `<PATH>` instead of the current working directory.
     #[arg(short = 'C', value_name = "PATH", global = true)]
     pub repo: Option<PathBuf>,
+    /// Control colored terminal output (`auto`, `always`, `never`).
+    #[arg(long, value_enum, default_value_t = ColorMode::Auto, global = true)]
+    pub color: ColorMode,
     #[command(subcommand)]
     pub command: Command,
 }
@@ -83,7 +94,7 @@ mod tests {
     use clap::Parser;
     use tempfile::tempdir;
 
-    use super::{Cli, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
+    use super::{Cli, ColorMode, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
     use crate::error::WaymarkError;
 
     #[test]
@@ -98,10 +109,20 @@ mod tests {
         let before = Cli::try_parse_from(["waymark", "-C", "/tmp/repo", "diff", "HEAD~1..HEAD"])
             .expect("-C before subcommand should parse");
         assert_eq!(before.repo, Some(PathBuf::from("/tmp/repo")));
+        assert_eq!(before.color, ColorMode::Auto);
 
-        let after = Cli::try_parse_from(["waymark", "diff", "-C", "/tmp/repo", "HEAD~1..HEAD"])
-            .expect("-C after subcommand should parse");
+        let after = Cli::try_parse_from([
+            "waymark",
+            "diff",
+            "-C",
+            "/tmp/repo",
+            "--color",
+            "always",
+            "HEAD~1..HEAD",
+        ])
+        .expect("-C and --color after subcommand should parse");
         assert_eq!(after.repo, Some(PathBuf::from("/tmp/repo")));
+        assert_eq!(after.color, ColorMode::Always);
     }
 
     #[test]

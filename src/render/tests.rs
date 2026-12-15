@@ -92,26 +92,28 @@ fn sample_report() -> DiffReport {
 #[test]
 fn renders_attention_tiered_terminal_output_with_collapsed_noise() {
     let report = sample_report();
-    let rendered = render_diff_terminal(&report, false);
+    let rendered = render_diff_terminal(&report, false, false);
 
     let expected = "\
 waymark diff main..HEAD (3 code files, 8 symbols touched)
 
-SIGNATURE CHANGES (1)
-  fn auth::verify_token  src/auth.rs:42
-    - pub fn verify_token(token: &str) -> Result<Claims>
-    + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
+src/auth.rs
+  signatures:
+    fn auth::verify_token  :42
+      - pub fn verify_token(token: &str) -> Result<Claims>
+      + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
+  added / removed:
+    - fn auth::legacy_verify  :201
+  imports:
+    - crate::auth::legacy::LegacyClaims  :2
 
-LOGIC CHANGES (1)
-  fn billing::charge_card  src/billing.rs:88
-
-ADDED / REMOVED (2)
-  + fn billing::retry_with_backoff  src/billing.rs:134
-  - fn auth::legacy_verify  src/auth.rs:201
-
-IMPORTS (2)
-  + crate::retry::Backoff  src/billing.rs:4
-  - crate::auth::legacy::LegacyClaims  src/auth.rs:2
+src/billing.rs
+  logic:
+    fn billing::charge_card  :88
+  added / removed:
+    + fn billing::retry_with_backoff  :134
+  imports:
+    + crate::retry::Backoff  :4
 
 COLLAPSED NOISE (3 symbols — pass --show-noise to expand)
   2 moved/renamed · 1 cosmetic/formatting
@@ -123,7 +125,7 @@ COLLAPSED NOISE (3 symbols — pass --show-noise to expand)
 #[test]
 fn renders_expanded_noise_when_show_noise_is_true() {
     let report = sample_report();
-    let rendered = render_diff_terminal(&report, true);
+    let rendered = render_diff_terminal(&report, true, false);
 
     assert!(rendered.contains("COLLAPSED NOISE (3 symbols)\n"));
     assert!(rendered.contains("  [moved] fn helper  src/old.rs -> src/new.rs:10"));
@@ -132,9 +134,8 @@ fn renders_expanded_noise_when_show_noise_is_true() {
     assert!(rendered.contains("  + 5 non-code / unsupported files"));
 }
 
-#[test]
-fn renders_no_changes_when_report_is_empty() {
-    let report = DiffReport {
+fn empty_report(unsupported_files: usize) -> DiffReport {
+    DiffReport {
         range: "HEAD~1..HEAD".to_string(),
         code_files_touched: 0,
         symbols_touched: 0,
@@ -143,10 +144,13 @@ fn renders_no_changes_when_report_is_empty() {
         added_removed: Vec::new(),
         imports: Vec::new(),
         noise: Vec::new(),
-        unsupported_files: 0,
-    };
+        unsupported_files,
+    }
+}
 
-    let rendered = render_diff_terminal(&report, false);
+#[test]
+fn renders_no_changes_when_report_is_empty() {
+    let rendered = render_diff_terminal(&empty_report(0), false, false);
     assert_eq!(
         rendered,
         "waymark diff HEAD~1..HEAD (0 code files, 0 symbols touched)\n\nNo changes."
@@ -155,19 +159,7 @@ fn renders_no_changes_when_report_is_empty() {
 
 #[test]
 fn renders_only_unsupported_files_when_no_code_symbols_changed() {
-    let report = DiffReport {
-        range: "HEAD~1..HEAD".to_string(),
-        code_files_touched: 0,
-        symbols_touched: 0,
-        signature_changes: Vec::new(),
-        logic_changes: Vec::new(),
-        added_removed: Vec::new(),
-        imports: Vec::new(),
-        noise: Vec::new(),
-        unsupported_files: 2,
-    };
-
-    let rendered = render_diff_terminal(&report, false);
+    let rendered = render_diff_terminal(&empty_report(2), false, false);
     assert_eq!(
         rendered,
         "waymark diff HEAD~1..HEAD (0 code files, 0 symbols touched)\n\nCOLLAPSED NOISE (0 symbols)\n  + 2 non-code / unsupported files"
@@ -214,4 +206,25 @@ fn query_json_round_trips() {
     let json = render_query_json(&result).expect("query json should serialize");
     let decoded: QueryResult = serde_json::from_str(&json).expect("query json should deserialize");
     assert_eq!(decoded, result);
+}
+
+#[test]
+fn renders_colored_inline_signature_diff_highlighting_only_changed_span() {
+    let mut report = sample_report();
+    report.signature_changes.push(SignatureChange {
+        kind: SymbolKind::Const,
+        qualified_name: "KEY_ELEMENTS".to_string(),
+        path: "src/keys.rs".to_string(),
+        line: 4,
+        old_signature: "pub(super) const KEY_ELEMENTS: [(State, &str); 86]".to_string(),
+        new_signature: "pub(super) const KEY_ELEMENTS: [(State, &str); 83]".to_string(),
+    });
+
+    let rendered = render_diff_terminal(&report, false, true);
+    assert!(rendered.contains("\x1b[1;36msignatures:\x1b[0m"));
+    assert!(rendered.contains("\x1b[1;36mlogic:\x1b[0m"));
+    assert!(rendered.contains("\x1b[1;36mimports:\x1b[0m"));
+    assert!(rendered.contains("\x1b[1;31;48;5;52m86\x1b[0m"));
+    assert!(rendered.contains("\x1b[1;32;48;5;22m83\x1b[0m"));
+    assert!(rendered.contains("\x1b[1;32;48;5;22m, strict: bool\x1b[0m"));
 }

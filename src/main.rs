@@ -37,7 +37,7 @@ fn main() -> ExitCode {
 mod tests {
     use std::process::ExitCode;
     use tempfile::tempdir;
-    use waymark::cli::{Cli, Command};
+    use waymark::cli::{Cli, ColorMode, Command};
 
     use super::{dispatch, report};
 
@@ -46,6 +46,7 @@ mod tests {
         let dir = tempdir().expect("tempdir");
         let cli = Cli {
             repo: Some(dir.path().to_path_buf()),
+            color: ColorMode::Never,
             command: Command::Init,
         };
         assert_eq!(report(dispatch(&cli)), ExitCode::FAILURE);
