@@ -5,12 +5,12 @@ Deterministic, symbol-level semantic diff and noise collapse for Git revision ra
 ## Synopsis
 
 ```text
-git waymark init
-git waymark diff [RANGE | REV] [--json] [--show-noise]
-git waymark query "<cypher>"
+git waymark [-C <PATH>] init
+git waymark [-C <PATH>] diff [RANGE | REV] [--json] [--show-noise]
+git waymark [-C <PATH>] query "<cypher>"
 ```
 
-`git waymark init` must be run once per repository to create `.git/waymark/graph.rl` before running `diff` or `query`.
+`git waymark diff` works on demand without initialization (using an ephemeral in-memory store with zero writes to `.git/`). Run `git waymark init` once per repository to persist the Relate graph in `.git/waymark/graph.rl` for cross-run caching and `git waymark query`.
 
 ## Revision Inputs
 
@@ -26,6 +26,7 @@ git waymark query "<cypher>"
 
 | Flag | Description |
 | --- | --- |
+| `-C <PATH>` | Run against the Git repository at `<PATH>` instead of the current working directory. |
 | `--json` | Emit deterministic, machine-readable JSON output. |
 | `--show-noise` | Expand collapsed `moved` / `renamed` / `cosmetic` symbols in terminal output. |
 

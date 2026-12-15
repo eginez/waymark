@@ -12,9 +12,10 @@
 1. **Local Relate graph in v0 (`.git/waymark/graph.rl`):**
    - Persist indexed facts locally in `.git/waymark/graph.rl` and reuse cached `blob_sha` facts across runs.
    - Defer `refs/waymark/index` sync and Git hooks (`post-commit`, `pre-push`, `post-merge`) until after v0.
-2. **Explicit initialization and query surface:**
-   - Require `git waymark init` to create `.git/waymark/graph.rl` and initialize the schema before `diff` or `query` runs (no surprise side effects in `.git/`).
-   - Expose `git waymark query "<cypher>"` in v0 alongside `git waymark diff` for direct inspection and debugging of the graph.
+2. **Explicit initialization for persistence, ephemeral fallback for `diff`:**
+   - `git waymark init` explicitly creates `.git/waymark/graph.rl` (no surprise writes to `.git/`).
+   - `git waymark diff` runs on demand using an ephemeral in-memory store when `.git/waymark/graph.rl` does not exist, and automatically uses the persistent Relate cache once initialized.
+   - `git waymark query "<cypher>"` requires an initialized `.git/waymark/graph.rl`.
 3. **Initial v0 graph schema:**
    - `:Commit { commit_sha }`
    - `:Blob { blob_sha, language }`
