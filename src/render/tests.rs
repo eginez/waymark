@@ -15,6 +15,8 @@ fn sample_report() -> DiffReport {
             qualified_name: "auth::verify_token".to_string(),
             path: "src/auth.rs".to_string(),
             line: 42,
+            lines_added: 2,
+            lines_removed: 1,
             old_signature: "pub fn verify_token(token: &str) -> Result<Claims>".to_string(),
             new_signature: "pub fn verify_token(token: &str, strict: bool) -> Result<Claims>"
                 .to_string(),
@@ -24,6 +26,8 @@ fn sample_report() -> DiffReport {
             qualified_name: "billing::charge_card".to_string(),
             path: "src/billing.rs".to_string(),
             line: 88,
+            lines_added: 4,
+            lines_removed: 2,
             change: ChangeKind::LogicChanged,
         }],
         added_removed: vec![
@@ -32,6 +36,8 @@ fn sample_report() -> DiffReport {
                 qualified_name: "billing::retry_with_backoff".to_string(),
                 path: "src/billing.rs".to_string(),
                 line: 134,
+                lines_added: 12,
+                lines_removed: 0,
                 change: ChangeKind::Added,
             },
             SymbolChange {
@@ -39,6 +45,8 @@ fn sample_report() -> DiffReport {
                 qualified_name: "auth::legacy_verify".to_string(),
                 path: "src/auth.rs".to_string(),
                 line: 201,
+                lines_added: 0,
+                lines_removed: 9,
                 change: ChangeKind::Removed,
             },
         ],
@@ -97,23 +105,25 @@ fn renders_attention_tiered_terminal_output_with_collapsed_noise() {
     let expected = "\
 waymark diff main..HEAD (3 code files, 8 symbols touched)
 
+────────────────────────────────────────────────────────────
 src/auth.rs
   signatures:
-    fn auth::verify_token  :42
+    fn auth::verify_token
       - pub fn verify_token(token: &str) -> Result<Claims>
       + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
   added / removed:
-    - fn auth::legacy_verify  :201
+    - fn auth::legacy_verify  -9
   imports:
-    - crate::auth::legacy::LegacyClaims  :2
+    - crate::auth::legacy::LegacyClaims
 
+────────────────────────────────────────────────────────────
 src/billing.rs
   logic:
-    fn billing::charge_card  :88
+    fn billing::charge_card  +4 -2
   added / removed:
-    + fn billing::retry_with_backoff  :134
+    + fn billing::retry_with_backoff  +12
   imports:
-    + crate::retry::Backoff  :4
+    + crate::retry::Backoff
 
 COLLAPSED NOISE (3 symbols — pass --show-noise to expand)
   2 moved/renamed · 1 cosmetic/formatting
@@ -216,6 +226,8 @@ fn renders_colored_inline_signature_diff_highlighting_only_changed_span() {
         qualified_name: "KEY_ELEMENTS".to_string(),
         path: "src/keys.rs".to_string(),
         line: 4,
+        lines_added: 1,
+        lines_removed: 4,
         old_signature: "pub(super) const KEY_ELEMENTS: [(State, &str); 86]".to_string(),
         new_signature: "pub(super) const KEY_ELEMENTS: [(State, &str); 83]".to_string(),
     });

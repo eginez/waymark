@@ -73,7 +73,7 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<Stri
     let changed = git.changed_files(&range)?;
     let partitioned = partition_changed_files(&changed);
 
-    ensure_blobs_indexed(
+    let blob_contents = ensure_blobs_indexed(
         git,
         store.as_ref(),
         &partitioned.base_refs,
@@ -86,6 +86,7 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<Stri
         range: range.display,
         base_blobs,
         head_blobs,
+        blob_contents,
         code_files_touched: partitioned.code_files_touched,
         unsupported_files: partitioned.unsupported_files,
     });
@@ -102,7 +103,8 @@ fn ensure_blobs_indexed(
     store: &dyn GraphStore,
     base_refs: &[BlobRef],
     head_refs: &[BlobRef],
-) -> Result<()> {
+) -> Result<HashMap<String, Vec<u8>>> {
+    let mut all_shas: Vec<String> = Vec::new();
     let mut missing: Vec<&BlobRef> = Vec::new();
     let mut seen = HashSet::new();
 
@@ -110,17 +112,13 @@ fn ensure_blobs_indexed(
         if !seen.insert(blob_ref.blob_sha.as_str()) {
             continue;
         }
+        all_shas.push(blob_ref.blob_sha.clone());
         if !store.has_blob(&blob_ref.blob_sha)? {
             missing.push(blob_ref);
         }
     }
 
-    if missing.is_empty() {
-        return Ok(());
-    }
-
-    let shas: Vec<String> = missing.iter().map(|r| r.blob_sha.clone()).collect();
-    let contents: HashMap<String, Vec<u8>> = git.read_blobs(&shas)?;
+    let contents = git.read_blobs(&all_shas)?;
 
     for blob_ref in missing {
         let bytes = contents.get(&blob_ref.blob_sha).ok_or_else(|| {
@@ -131,7 +129,7 @@ fn ensure_blobs_indexed(
         store.save_blob_symbols(&symbols)?;
     }
 
-    Ok(())
+    Ok(contents)
 }
 
 fn load_and_link(

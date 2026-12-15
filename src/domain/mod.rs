@@ -155,6 +155,8 @@ pub struct SignatureChange {
     pub qualified_name: String,
     pub path: String,
     pub line: u32,
+    pub lines_added: u32,
+    pub lines_removed: u32,
     pub old_signature: String,
     pub new_signature: String,
 }
@@ -165,6 +167,8 @@ pub struct SymbolChange {
     pub qualified_name: String,
     pub path: String,
     pub line: u32,
+    pub lines_added: u32,
+    pub lines_removed: u32,
     pub change: ChangeKind,
 }
 

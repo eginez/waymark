@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::domain::{
     BlobSymbols, ChangeKind, DiffReport, ImportChange, Language, SignatureChange, Span, Symbol,
     SymbolKind,
@@ -45,6 +47,7 @@ fn run_diff(base: Vec<BlobSymbols>, head: Vec<BlobSymbols>, unsupported: usize) 
         range: "main..HEAD".to_string(),
         base_blobs: base,
         head_blobs: head,
+        blob_contents: HashMap::new(),
         code_files_touched,
         unsupported_files: unsupported,
     })
@@ -90,6 +93,8 @@ fn classifies_signature_logic_cosmetic_and_unchanged() {
             qualified_name: "sig_both".to_string(),
             path: "src/lib.rs".to_string(),
             line: 12,
+            lines_added: 0,
+            lines_removed: 0,
             old_signature: "fn sig_both()".to_string(),
             new_signature: "fn sig_both(x: i32)".to_string(),
         }]

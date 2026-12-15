@@ -3,6 +3,8 @@ use crate::render::group::{FileGroup, collect_file_groups};
 use crate::render::noise::{render_header, render_noise};
 use crate::render::style::{Palette, format_signature_lines};
 
+const FILE_DIVIDER: &str = "────────────────────────────────────────────────────────────";
+
 /// Renders a [`DiffReport`] grouped by file (ordered by highest attention tier first).
 #[must_use]
 pub fn render_diff_terminal(report: &DiffReport, show_noise: bool, use_color: bool) -> String {
@@ -26,7 +28,7 @@ pub fn render_diff_terminal(report: &DiffReport, show_noise: bool, use_color: bo
 }
 
 fn format_file_group(path: &str, group: &FileGroup<'_>, palette: Palette) -> String {
-    let mut out = palette.bold(path);
+    let mut out = format!("{}\n{}", palette.dim(FILE_DIVIDER), palette.bold(path));
     push_subsection(
         &mut out,
         "signatures:",
@@ -45,7 +47,7 @@ fn format_file_group(path: &str, group: &FileGroup<'_>, palette: Palette) -> Str
         |item| format_added_removed(item, palette),
     );
     push_subsection(&mut out, "imports:", &group.imports, palette, |item| {
-        format_signed_line(item.added, &item.import_path, item.line, palette)
+        format_signed_line(item.added, &item.import_path, None, palette)
     });
     out
 }
@@ -70,39 +72,58 @@ fn push_subsection<T, F>(
     }
 }
 
-fn format_line_num(line: u32, palette: Palette) -> String {
-    palette.dim(&format!(":{line}"))
+fn format_line_delta(added: u32, removed: u32, palette: Palette) -> String {
+    let mut parts = Vec::new();
+    if added > 0 {
+        parts.push(palette.green(&format!("+{added}")));
+    }
+    if removed > 0 {
+        parts.push(palette.red(&format!("-{removed}")));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("  {}", parts.join(" "))
+    }
 }
 
-fn format_signed_line(added: bool, label: &str, line: u32, palette: Palette) -> String {
+fn format_signed_line(
+    added: bool,
+    label: &str,
+    delta: Option<(u32, u32)>,
+    palette: Palette,
+) -> String {
     let body = format!("{} {label}", if added { "+" } else { "-" });
     let styled = if added {
         palette.green(&body)
     } else {
         palette.red(&body)
     };
-    let line_num = format_line_num(line, palette);
-    format!("    {styled}  {line_num}")
+    let suffix = delta
+        .map(|(a, r)| format_line_delta(a, r, palette))
+        .unwrap_or_default();
+    format!("    {styled}{suffix}")
 }
 
 fn format_signature(item: &SignatureChange, palette: Palette) -> String {
     let kind = palette.dim(item.kind.as_str());
-    let line_num = format_line_num(item.line, palette);
     let (old_line, new_line) =
         format_signature_lines(&item.old_signature, &item.new_signature, palette);
-    format!(
-        "    {kind} {}  {line_num}\n{old_line}\n{new_line}",
-        item.qualified_name,
-    )
+    format!("    {kind} {}\n{old_line}\n{new_line}", item.qualified_name)
 }
 
 fn format_logic(item: &SymbolChange, palette: Palette) -> String {
     let kind = palette.dim(item.kind.as_str());
-    let line_num = format_line_num(item.line, palette);
-    format!("    {kind} {}  {line_num}", item.qualified_name)
+    let delta = format_line_delta(item.lines_added, item.lines_removed, palette);
+    format!("    {kind} {}{delta}", item.qualified_name)
 }
 
 fn format_added_removed(item: &SymbolChange, palette: Palette) -> String {
     let label = format!("{} {}", item.kind.as_str(), item.qualified_name);
-    format_signed_line(item.change == ChangeKind::Added, &label, item.line, palette)
+    format_signed_line(
+        item.change == ChangeKind::Added,
+        &label,
+        Some((item.lines_added, item.lines_removed)),
+        palette,
+    )
 }

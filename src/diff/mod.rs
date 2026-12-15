@@ -1,7 +1,10 @@
 //! Pure semantic diff and noise-collapse engine.
 
-use std::collections::{BTreeMap, VecDeque};
+mod lines;
 
+use std::collections::{BTreeMap, HashMap, VecDeque};
+
+use crate::diff::lines::{span_line_count, symbol_line_delta};
 use crate::domain::{
     BlobSymbols, ChangeKind, DiffReport, ImportChange, NoiseItem, SignatureChange, Symbol,
     SymbolChange, SymbolKind,
@@ -12,6 +15,7 @@ pub struct DiffInput {
     pub range: String,
     pub base_blobs: Vec<BlobSymbols>,
     pub head_blobs: Vec<BlobSymbols>,
+    pub blob_contents: HashMap<String, Vec<u8>>,
     pub code_files_touched: usize,
     pub unsupported_files: usize,
 }
@@ -19,6 +23,7 @@ pub struct DiffInput {
 #[derive(Clone, Copy)]
 struct LocatedSymbol<'a> {
     path: &'a str,
+    blob_sha: &'a str,
     symbol: &'a Symbol,
 }
 
@@ -64,7 +69,12 @@ pub fn compute_diff(input: DiffInput) -> DiffReport {
     let mut buckets = DiffBuckets::default();
 
     diff_imports(&input.base_blobs, &input.head_blobs, &mut buckets);
-    diff_non_imports(&input.base_blobs, &input.head_blobs, &mut buckets);
+    diff_non_imports(
+        &input.base_blobs,
+        &input.head_blobs,
+        &input.blob_contents,
+        &mut buckets,
+    );
     sort_buckets(&mut buckets);
 
     buckets.into_report(
@@ -74,7 +84,10 @@ pub fn compute_diff(input: DiffInput) -> DiffReport {
     )
 }
 
-fn index_symbols(blobs: &[BlobSymbols], imports_only: bool) -> BTreeMap<(&str, &str), &Symbol> {
+fn index_symbols(
+    blobs: &[BlobSymbols],
+    imports_only: bool,
+) -> BTreeMap<(&str, &str), LocatedSymbol<'_>> {
     let mut map = BTreeMap::new();
     for blob in blobs {
         for sym in &blob.symbols {
@@ -84,7 +97,14 @@ fn index_symbols(blobs: &[BlobSymbols], imports_only: bool) -> BTreeMap<(&str, &
                 } else {
                     sym.symbol_id.as_str()
                 };
-                map.insert((blob.path.as_str(), key), sym);
+                map.insert(
+                    (blob.path.as_str(), key),
+                    LocatedSymbol {
+                        path: blob.path.as_str(),
+                        blob_sha: blob.blob_sha.as_str(),
+                        symbol: sym,
+                    },
+                );
             }
         }
     }
@@ -95,19 +115,23 @@ fn diff_imports(base_blobs: &[BlobSymbols], head_blobs: &[BlobSymbols], buckets:
     let base_map = index_symbols(base_blobs, true);
     let head_map = index_symbols(head_blobs, true);
 
-    for (&key @ (path, _), &head_sym) in &head_map {
+    for (&key @ (path, _), &head_loc) in &head_map {
         match base_map.get(&key) {
-            Some(&base_sym) if base_sym.raw_hash != head_sym.raw_hash => {
-                buckets.noise.push(cosmetic_noise(path, head_sym));
+            Some(&base_loc) if base_loc.symbol.raw_hash != head_loc.symbol.raw_hash => {
+                buckets.noise.push(cosmetic_noise(path, head_loc.symbol));
             }
             Some(_) => {}
-            None => buckets.imports.push(import_change(path, head_sym, true)),
+            None => buckets
+                .imports
+                .push(import_change(path, head_loc.symbol, true)),
         }
     }
 
-    for (&key @ (path, _), &base_sym) in &base_map {
+    for (&key @ (path, _), &base_loc) in &base_map {
         if !head_map.contains_key(&key) {
-            buckets.imports.push(import_change(path, base_sym, false));
+            buckets
+                .imports
+                .push(import_change(path, base_loc.symbol, false));
         }
     }
 }
@@ -124,6 +148,7 @@ fn import_change(path: &str, sym: &Symbol, added: bool) -> ImportChange {
 fn diff_non_imports(
     base_blobs: &[BlobSymbols],
     head_blobs: &[BlobSymbols],
+    blob_contents: &HashMap<String, Vec<u8>>,
     buckets: &mut DiffBuckets,
 ) {
     let base_map = index_symbols(base_blobs, false);
@@ -132,49 +157,59 @@ fn diff_non_imports(
     let mut added_candidates = Vec::new();
     let mut removed_candidates = Vec::new();
 
-    for (&key @ (path, _), &head_sym) in &head_map {
-        if let Some(&base_sym) = base_map.get(&key) {
-            classify_matched(path, base_sym, head_sym, buckets);
+    for (&key, &head_loc) in &head_map {
+        if let Some(&base_loc) = base_map.get(&key) {
+            classify_matched(base_loc, head_loc, blob_contents, buckets);
         } else {
-            added_candidates.push(LocatedSymbol {
-                path,
-                symbol: head_sym,
-            });
+            added_candidates.push(head_loc);
         }
     }
 
-    for (&key @ (path, _), &base_sym) in &base_map {
+    for (&key, &base_loc) in &base_map {
         if !head_map.contains_key(&key) {
-            removed_candidates.push(LocatedSymbol {
-                path,
-                symbol: base_sym,
-            });
+            removed_candidates.push(base_loc);
         }
     }
 
     match_unmatched(removed_candidates, added_candidates, buckets);
 }
 
-fn classify_matched(path: &str, base: &Symbol, head: &Symbol, buckets: &mut DiffBuckets) {
-    if base.signature_hash != head.signature_hash {
+fn classify_matched(
+    base: LocatedSymbol<'_>,
+    head: LocatedSymbol<'_>,
+    blob_contents: &HashMap<String, Vec<u8>>,
+    buckets: &mut DiffBuckets,
+) {
+    let (lines_added, lines_removed) = symbol_line_delta(
+        blob_contents.get(base.blob_sha).map(Vec::as_slice),
+        base.symbol.span,
+        blob_contents.get(head.blob_sha).map(Vec::as_slice),
+        head.symbol.span,
+    );
+
+    if base.symbol.signature_hash != head.symbol.signature_hash {
         buckets.signature_changes.push(SignatureChange {
-            kind: head.kind,
-            qualified_name: head.qualified_name.clone(),
-            path: path.to_string(),
-            line: head.span.start_line,
-            old_signature: base.signature_text.clone(),
-            new_signature: head.signature_text.clone(),
+            kind: head.symbol.kind,
+            qualified_name: head.symbol.qualified_name.clone(),
+            path: head.path.to_string(),
+            line: head.symbol.span.start_line,
+            lines_added,
+            lines_removed,
+            old_signature: base.symbol.signature_text.clone(),
+            new_signature: head.symbol.signature_text.clone(),
         });
-    } else if base.body_hash != head.body_hash {
+    } else if base.symbol.body_hash != head.symbol.body_hash {
         buckets.logic_changes.push(SymbolChange {
-            kind: head.kind,
-            qualified_name: head.qualified_name.clone(),
-            path: path.to_string(),
-            line: head.span.start_line,
+            kind: head.symbol.kind,
+            qualified_name: head.symbol.qualified_name.clone(),
+            path: head.path.to_string(),
+            line: head.symbol.span.start_line,
+            lines_added,
+            lines_removed,
             change: ChangeKind::LogicChanged,
         });
-    } else if base.raw_hash != head.raw_hash {
-        buckets.noise.push(cosmetic_noise(path, head));
+    } else if base.symbol.raw_hash != head.symbol.raw_hash {
+        buckets.noise.push(cosmetic_noise(head.path, head.symbol));
     }
 }
 
@@ -253,11 +288,19 @@ fn cosmetic_noise(path: &str, sym: &Symbol) -> NoiseItem {
 }
 
 fn symbol_change(loc: LocatedSymbol<'_>, change: ChangeKind) -> SymbolChange {
+    let count = span_line_count(loc.symbol.span);
+    let (lines_added, lines_removed) = match change {
+        ChangeKind::Added => (count, 0),
+        ChangeKind::Removed => (0, count),
+        _ => (0, 0),
+    };
     SymbolChange {
         kind: loc.symbol.kind,
         qualified_name: loc.symbol.qualified_name.clone(),
         path: loc.path.to_string(),
         line: loc.symbol.span.start_line,
+        lines_added,
+        lines_removed,
         change,
     }
 }

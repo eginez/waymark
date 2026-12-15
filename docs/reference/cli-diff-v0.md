@@ -56,25 +56,27 @@ Output is grouped by file and ordered by highest attention tier first (files wit
 ```text
 waymark diff main..HEAD (12 code files, 48 symbols touched)
 
+────────────────────────────────────────────────────────────
 src/auth.rs
   signatures:
-    fn auth::verify_token  :42
+    fn auth::verify_token
       - pub fn verify_token(token: &str) -> Result<Claims>
       + pub fn verify_token(token: &str, strict: bool) -> Result<Claims>
   logic:
-    fn auth::refresh_session  :110
+    fn auth::refresh_session  +5 -3
   added / removed:
-    - fn auth::legacy_verify  :201
+    - fn auth::legacy_verify  -9
   imports:
-    - crate::auth::legacy::LegacyClaims  :2
+    - crate::auth::legacy::LegacyClaims
 
+────────────────────────────────────────────────────────────
 src/billing.rs
   logic:
-    fn billing::charge_card  :88
+    fn billing::charge_card  +4 -2
   added / removed:
-    + fn billing::retry_with_backoff  :134
+    + fn billing::retry_with_backoff  +12
   imports:
-    + crate::retry::Backoff  :4
+    + crate::retry::Backoff
 
 COLLAPSED NOISE (41 symbols — pass --show-noise to expand)
   14 moved/renamed · 27 cosmetic/formatting
