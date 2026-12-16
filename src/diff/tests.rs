@@ -50,6 +50,9 @@ fn run_diff(base: Vec<BlobSymbols>, head: Vec<BlobSymbols>, unsupported: usize) 
         blob_contents: HashMap::new(),
         code_files_touched,
         unsupported_files: unsupported,
+        generated_files: Vec::new(),
+        added_files: Default::default(),
+        exports_only: false,
     })
 }
 

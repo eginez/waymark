@@ -27,18 +27,12 @@ pub(crate) fn render_noise(
     show_noise: bool,
     palette: Palette,
 ) -> Option<String> {
-    if report.noise.is_empty() && report.unsupported_files == 0 {
+    if report.noise.is_empty() && report.unsupported_files == 0 && report.generated_files.is_empty()
+    {
         return None;
     }
 
-    let mut out = if !report.noise.is_empty() && !show_noise {
-        format!(
-            "COLLAPSED NOISE ({} symbols — pass --show-noise to expand)",
-            report.noise.len()
-        )
-    } else {
-        format!("COLLAPSED NOISE ({} symbols)", report.noise.len())
-    };
+    let mut out = noise_heading(report, show_noise);
 
     if !report.noise.is_empty() {
         let _ = write!(
@@ -54,6 +48,9 @@ pub(crate) fn render_noise(
             out.push('\n');
             out.push_str(&format_noise_item(item));
         }
+        for path in &report.generated_files {
+            let _ = write!(out, "\n  [generated] {path}");
+        }
     }
 
     if report.unsupported_files > 0 {
@@ -65,6 +62,19 @@ pub(crate) fn render_noise(
     }
 
     Some(palette.dim(&out))
+}
+
+fn noise_heading(report: &DiffReport, show_noise: bool) -> String {
+    let generated_count = report.generated_files.len();
+    let mut out = format!("COLLAPSED NOISE ({} symbols", report.noise.len());
+    if generated_count > 0 {
+        let _ = write!(out, " · {generated_count} generated");
+    }
+    if !show_noise && (!report.noise.is_empty() || generated_count > 0) {
+        out.push_str(" — pass --show-noise to expand");
+    }
+    out.push(')');
+    out
 }
 
 fn format_noise_item(item: &NoiseItem) -> String {

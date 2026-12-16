@@ -25,8 +25,21 @@ enum WalkEvent<'a> {
 }
 
 fn is_ignorable(node: Node<'_>) -> bool {
-    matches!(node.kind(), "line_comment" | "block_comment")
+    matches!(node.kind(), "line_comment" | "block_comment" | "comment")
         || (!node.is_named() && node.kind() == ",")
+        || (matches!(node.kind(), ";" | "\n" | "\0") && node.parent().is_some_and(is_go_list))
+}
+
+fn is_go_list(node: Node<'_>) -> bool {
+    matches!(
+        node.kind(),
+        "statement_list"
+            | "field_declaration_list"
+            | "interface_type"
+            | "const_declaration"
+            | "type_declaration"
+            | "var_spec_list"
+    )
 }
 
 fn hash_normalized_impl(root: Node<'_>, source: &[u8], end_byte: Option<usize>) -> String {

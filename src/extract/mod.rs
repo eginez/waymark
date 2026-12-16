@@ -1,13 +1,16 @@
+mod go;
 pub mod hash;
 mod rust;
 mod rust_scope;
 mod rust_use;
+mod syntax;
 #[cfg(test)]
 mod tests;
 
 use crate::domain::{BlobSymbols, Language};
 use crate::error::Result;
 
+pub use go::GoExtractor;
 pub use hash::{hash_bytes, hash_normalized_node, hash_normalized_slice};
 pub use rust::RustExtractor;
 
@@ -22,5 +25,6 @@ pub trait LanguageExtractor {
 pub fn extractor_for(lang: Language) -> Box<dyn LanguageExtractor> {
     match lang {
         Language::Rust => Box::new(RustExtractor),
+        Language::Go => Box::new(GoExtractor),
     }
 }

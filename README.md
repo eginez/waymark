@@ -98,7 +98,8 @@ use    | 31
 
 ```bash
 git waymark diff [base..head]           # on-demand semantic diff (no init required)
-git waymark diff --show-noise           # expand collapsed moved/renamed/cosmetic items
+git waymark diff --show-noise           # list collapsed symbols and generated files
+git waymark diff --exports-only        # hide private symbols in newly added files
 git waymark diff --json                 # deterministic JSON output
 git waymark -C <path> diff [base..head] # diff another repository on demand
 git waymark init                        # persist local Relate graph at .git/waymark/graph.rl
@@ -118,7 +119,7 @@ Organized using [Diátaxis](https://diataxis.fr/) — see [docs/README.md](docs/
 
 ## Development
 
-> **Status:** `v0.1.0` — Rust symbol-level semantic diff, noise collapse, embedded Relate graph, and Cypher queries.
+> **Status:** `v0.1.0` — Rust and Go symbol-level semantic diff, noise collapse, embedded Relate graph, and Cypher queries.
 
 ```bash
 cargo fmt --check

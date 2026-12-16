@@ -6,7 +6,7 @@ Deterministic, symbol-level semantic diff and noise collapse for Git revision ra
 
 ```text
 git waymark [-C <PATH>] init
-git waymark [-C <PATH>] diff [RANGE | REV] [--json] [--show-noise]
+git waymark [-C <PATH>] diff [RANGE | REV] [--json] [--show-noise] [--exports-only]
 git waymark [-C <PATH>] query "<cypher>"
 ```
 
@@ -29,11 +29,13 @@ git waymark [-C <PATH>] query "<cypher>"
 | `-C <PATH>` | Run against the Git repository at `<PATH>` instead of the current working directory. |
 | `--color <auto\|always\|never>` | Control ANSI color output (defaults to `auto`, honoring TTY and `NO_COLOR`). |
 | `--json` | Emit deterministic, machine-readable JSON output. |
-| `--show-noise` | Expand collapsed `moved` / `renamed` / `cosmetic` symbols in terminal output. |
+| `--show-noise` | List collapsed `moved` / `renamed` / `cosmetic` symbols and generated file paths in terminal output. |
+| `--exports-only` | In newly added files, show only exported Go symbols and unrestricted `pub` Rust symbols (including `pub use`). Does not filter modified or renamed files. |
 
 ## File Scope
 
-- Only files in supported languages are analyzed at the symbol level.
+- Rust (`.rs`) and Go (`.go`) files are analyzed at the symbol level. Go covers functions, receiver-qualified methods, types, top-level constants and variables, and imports. Grouping and reordering Go imports does not produce import additions or removals.
+- Generated files are counted but not analyzed: `*.gen.go`, `*.pb.go`, `*.pb.gw.go`, `NOTICE.third-party`, or any file with `// Code generated … DO NOT EDIT.` in the first ten lines of either revision. JSON includes the paths in `generated_files`.
 - Unsupported and non-code files (e.g., lockfiles, docs, config) are not analyzed in v0 and are reported as a single collapsed count at the bottom of the output.
 
 ## Symbol Classifications
@@ -51,7 +53,7 @@ Each touched symbol in a supported code file is classified into one of the follo
 
 ## Terminal Output Layout (v0)
 
-Output is grouped by file and ordered by highest attention tier first (files with signature changes → logic changes → added/removed symbols → imports-only), with inline changed-span highlighting on signature diffs and a collapsed noise summary at the bottom:
+Output groups existing files before newly added files. Within each group, files with signature changes come first, followed by logic changes, added/removed symbols, then imports-only changes. Signature diffs highlight changed spans, and the collapsed noise summary appears at the bottom. JSON identifies new code files in `added_files`.
 
 ```text
 waymark diff main..HEAD (12 code files, 48 symbols touched)

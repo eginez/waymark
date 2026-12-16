@@ -1,6 +1,8 @@
-//! Pure partitioning of Git changed files into supported code blobs and unsupported counts.
+//! Pure partitioning of Git changed files for diff triage.
 
-use crate::domain::{ChangedFile, Language};
+use std::collections::{BTreeSet, HashMap};
+
+use crate::domain::{ChangedFile, FileStatus, Language};
 
 pub(crate) struct BlobRef {
     pub(crate) path: String,
@@ -11,38 +13,104 @@ pub(crate) struct BlobRef {
 pub(crate) struct PartitionedFiles {
     pub(crate) code_files_touched: usize,
     pub(crate) unsupported_files: usize,
+    pub(crate) generated_files: Vec<String>,
+    pub(crate) added_files: BTreeSet<String>,
     pub(crate) base_refs: Vec<BlobRef>,
     pub(crate) head_refs: Vec<BlobRef>,
 }
 
-pub(crate) fn partition_changed_files(files: &[ChangedFile]) -> PartitionedFiles {
-    let mut code_files_touched = 0;
-    let mut unsupported_files = 0;
-    let mut base_refs = Vec::new();
-    let mut head_refs = Vec::new();
+pub(crate) fn triage_blob_shas(files: &[ChangedFile]) -> Vec<String> {
+    files
+        .iter()
+        .filter(|file| !has_generated_name(file))
+        .flat_map(blob_sides)
+        .map(|(_, sha)| sha.to_string())
+        .collect()
+}
+
+pub(crate) fn partition_changed_files(
+    files: &[ChangedFile],
+    contents: &HashMap<String, Vec<u8>>,
+) -> PartitionedFiles {
+    let mut result = PartitionedFiles {
+        code_files_touched: 0,
+        unsupported_files: 0,
+        generated_files: Vec::new(),
+        added_files: BTreeSet::new(),
+        base_refs: Vec::new(),
+        head_refs: Vec::new(),
+    };
 
     for file in files {
+        if is_generated(file, contents) {
+            if let Some(path) = file.new_path.as_ref().or(file.old_path.as_ref()) {
+                result.generated_files.push(path.clone());
+            }
+            continue;
+        }
+        result.push_code_file(file);
+    }
+    result.generated_files.sort_unstable();
+    result
+}
+
+impl PartitionedFiles {
+    fn push_code_file(&mut self, file: &ChangedFile) {
         let old_ref = make_blob_ref(file.old_path.as_deref(), file.old_blob_sha.as_deref());
         let new_ref = make_blob_ref(file.new_path.as_deref(), file.new_blob_sha.as_deref());
         if old_ref.is_none() && new_ref.is_none() {
-            unsupported_files += 1;
-            continue;
+            self.unsupported_files += 1;
+            return;
         }
-        code_files_touched += 1;
-        if let Some(r) = old_ref {
-            base_refs.push(r);
-        }
-        if let Some(r) = new_ref {
-            head_refs.push(r);
+        self.code_files_touched += 1;
+        self.base_refs.extend(old_ref);
+        if let Some(blob) = new_ref {
+            if file.status == FileStatus::Added {
+                self.added_files.insert(blob.path.clone());
+            }
+            self.head_refs.push(blob);
         }
     }
+}
 
-    PartitionedFiles {
-        code_files_touched,
-        unsupported_files,
-        base_refs,
-        head_refs,
-    }
+fn blob_sides(file: &ChangedFile) -> impl Iterator<Item = (&str, &str)> {
+    file.old_path
+        .as_deref()
+        .zip(file.old_blob_sha.as_deref())
+        .into_iter()
+        .chain(file.new_path.as_deref().zip(file.new_blob_sha.as_deref()))
+}
+
+fn has_generated_name(file: &ChangedFile) -> bool {
+    file.old_path
+        .iter()
+        .chain(&file.new_path)
+        .any(|path| is_generated_path(path))
+}
+
+fn is_generated_path(path: &str) -> bool {
+    path.rsplit('/').next() == Some("NOTICE.third-party")
+        || [".gen.go", ".pb.go", ".pb.gw.go"]
+            .iter()
+            .any(|suffix| path.ends_with(suffix))
+}
+
+fn is_generated(file: &ChangedFile, contents: &HashMap<String, Vec<u8>>) -> bool {
+    has_generated_name(file)
+        || blob_sides(file).any(|(_, sha)| {
+            contents
+                .get(sha)
+                .is_some_and(|bytes| has_generated_header(bytes))
+        })
+}
+
+const HEADER_LINES: usize = 10;
+
+fn has_generated_header(bytes: &[u8]) -> bool {
+    bytes.split(|&b| b == b'\n').take(HEADER_LINES).any(|line| {
+        let line = line.trim_ascii_end();
+        line.starts_with(b"// Code generated ") && line.ends_with(b" DO NOT EDIT.")
+    })
 }
 
 fn make_blob_ref(path: Option<&str>, sha: Option<&str>) -> Option<BlobRef> {
@@ -54,4 +122,39 @@ fn make_blob_ref(path: Option<&str>, sha: Option<&str>) -> Option<BlobRef> {
         blob_sha: sha.to_string(),
         language,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_only_expected_generated_names() {
+        for path in [
+            "x.gen.go",
+            "dir/x.pb.go",
+            "x.pb.gw.go",
+            "dir/NOTICE.third-party",
+        ] {
+            assert!(is_generated_path(path), "{path}");
+        }
+        for path in ["x.gen.go.txt", "ANOTICE.third-party", "normal.go"] {
+            assert!(!is_generated_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn header_requires_full_marker_within_first_ten_lines() {
+        let marker = "// Code generated by tool. DO NOT EDIT.\r\n";
+        assert!(has_generated_header(
+            format!("{}{marker}", "\n".repeat(9)).as_bytes()
+        ));
+        assert!(!has_generated_header(
+            format!("{}{marker}", "\n".repeat(10)).as_bytes()
+        ));
+        assert!(!has_generated_header(
+            b"// Code generated by tool; editing is OK"
+        ));
+        assert!(!has_generated_header(b"// DO NOT EDIT."));
+    }
 }

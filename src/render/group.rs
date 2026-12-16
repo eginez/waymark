@@ -64,6 +64,6 @@ pub(crate) fn collect_file_groups(report: &DiffReport) -> Vec<(&str, FileGroup<'
     }
 
     let mut groups: Vec<(&str, FileGroup<'_>)> = by_path.into_iter().collect();
-    groups.sort_by(|(pa, ga), (pb, gb)| ga.tier().cmp(&gb.tier()).then_with(|| pa.cmp(pb)));
+    groups.sort_by_key(|(path, group)| (report.added_files.contains(*path), group.tier(), *path));
     groups
 }

@@ -94,6 +94,8 @@ fn sample_report() -> DiffReport {
             },
         ],
         unsupported_files: 5,
+        generated_files: Vec::new(),
+        added_files: Default::default(),
     }
 }
 
@@ -155,6 +157,8 @@ fn empty_report(unsupported_files: usize) -> DiffReport {
         imports: Vec::new(),
         noise: Vec::new(),
         unsupported_files,
+        generated_files: Vec::new(),
+        added_files: Default::default(),
     }
 }
 

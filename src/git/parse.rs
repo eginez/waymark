@@ -31,8 +31,8 @@ fn parse_diff_entry<'a>(
         .ok_or_else(|| WaymarkError::Git(format!("unexpected diff header: {header}")))?;
 
     let mut parts = stripped.split_ascii_whitespace();
-    let _old_mode = parts.next();
-    let _new_mode = parts.next();
+    let old_mode = parts.next();
+    let new_mode = parts.next();
     let (Some(old_sha), Some(new_sha), Some(status_raw)) =
         (parts.next(), parts.next(), parts.next())
     else {
@@ -41,8 +41,8 @@ fn parse_diff_entry<'a>(
         )));
     };
 
-    let old_blob_sha = non_zero_sha(old_sha);
-    let new_blob_sha = non_zero_sha(new_sha);
+    let old_blob_sha = blob_sha(old_mode, old_sha);
+    let new_blob_sha = blob_sha(new_mode, new_sha);
     let status_code = status_raw.as_bytes().first().copied().unwrap_or(0);
 
     build_changed_file(status_code, old_blob_sha, new_blob_sha, fields)
@@ -119,8 +119,9 @@ fn next_path<'a>(fields: &mut impl Iterator<Item = &'a [u8]>) -> Result<String> 
     Ok(parse_utf8(raw, "diff path")?.to_string())
 }
 
-fn non_zero_sha(sha: &str) -> Option<String> {
-    if sha.is_empty() || sha.bytes().all(|b| b == b'0') {
+fn blob_sha(mode: Option<&str>, sha: &str) -> Option<String> {
+    // Gitlinks record submodule commits, which may not exist in this repository.
+    if mode == Some("160000") || sha.is_empty() || sha.bytes().all(|b| b == b'0') {
         None
     } else {
         Some(sha.to_string())

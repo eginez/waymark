@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -6,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum Language {
     Rust,
+    Go,
 }
 
 impl Language {
@@ -14,6 +16,7 @@ impl Language {
         let ext = Path::new(path).extension()?.to_str()?;
         match ext {
             "rs" => Some(Self::Rust),
+            "go" => Some(Self::Go),
             _ => None,
         }
     }
@@ -22,6 +25,7 @@ impl Language {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Rust => "rust",
+            Self::Go => "go",
         }
     }
 
@@ -29,6 +33,7 @@ impl Language {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "rust" => Some(Self::Rust),
+            "go" => Some(Self::Go),
             _ => None,
         }
     }
@@ -102,6 +107,26 @@ pub struct Symbol {
     pub body_hash: String,
     pub raw_hash: String,
     pub span: Span,
+}
+
+impl Symbol {
+    #[must_use]
+    pub fn is_exported(&self, language: Language) -> bool {
+        match language {
+            Language::Rust => self.signature_text.strip_prefix("pub").is_some_and(|rest| {
+                rest.starts_with(char::is_whitespace) && !rest.trim_start().starts_with('(')
+            }),
+            Language::Go => {
+                !self.kind.is_import()
+                    && self
+                        .qualified_name
+                        .rsplit("::")
+                        .next()
+                        .and_then(|name| name.chars().next())
+                        .is_some_and(char::is_uppercase)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -202,6 +227,10 @@ pub struct DiffReport {
     pub imports: Vec<ImportChange>,
     pub noise: Vec<NoiseItem>,
     pub unsupported_files: usize,
+    #[serde(default)]
+    pub generated_files: Vec<String>,
+    #[serde(default)]
+    pub added_files: BTreeSet<String>,
 }
 
 impl DiffReport {
@@ -298,6 +327,8 @@ mod tests {
                 },
             ],
             unsupported_files: 2,
+            generated_files: Vec::new(),
+            added_files: BTreeSet::new(),
         };
 
         assert_eq!(report.moved_renamed_count(), 2);

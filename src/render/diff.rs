@@ -5,13 +5,16 @@ use crate::render::style::{Palette, format_signature_lines};
 
 const FILE_DIVIDER: &str = "────────────────────────────────────────────────────────────";
 
-/// Renders a [`DiffReport`] grouped by file (ordered by highest attention tier first).
+/// Renders a [`DiffReport`] grouped by file, prioritizing existing files and attention tier.
 #[must_use]
 pub fn render_diff_terminal(report: &DiffReport, show_noise: bool, use_color: bool) -> String {
     let palette = Palette::new(use_color);
     let mut sections = vec![render_header(report, palette)];
 
-    if report.symbols_touched == 0 && report.unsupported_files == 0 {
+    if report.symbols_touched == 0
+        && report.unsupported_files == 0
+        && report.generated_files.is_empty()
+    {
         sections.push(palette.dim("No changes."));
         return sections.join("\n\n");
     }

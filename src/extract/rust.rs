@@ -1,15 +1,14 @@
-use std::collections::HashMap;
-
 use tree_sitter::{Node, Parser};
 
-use crate::domain::{BlobSymbols, Language, Symbol, SymbolKind};
+use crate::domain::{BlobSymbols, Language, SymbolKind};
 use crate::error::{Result, WaymarkError};
 use crate::extract::LanguageExtractor;
 use crate::extract::hash::{hash_bytes, hash_normalized_node, hash_normalized_slice};
-use crate::extract::rust_scope::{
-    Scope, SymbolDraft, collapse_whitespace, field_text, node_bytes, node_span,
-};
+use crate::extract::rust_scope::Scope;
 use crate::extract::rust_use::{flatten_use_declaration, use_visibility_prefix};
+use crate::extract::syntax::{
+    SymbolDraft, Symbols, collapse_whitespace, field_text, node_bytes, node_span,
+};
 
 /// Tree-sitter based symbol extractor for Rust source blobs.
 #[derive(Debug, Default, Clone, Copy)]
@@ -37,7 +36,7 @@ impl LanguageExtractor for RustExtractor {
             blob_sha: blob_sha.to_string(),
             path: path.to_string(),
             language: Language::Rust,
-            symbols: collector.symbols,
+            symbols: collector.symbols.items,
         })
     }
 }
@@ -49,16 +48,14 @@ struct WorkItem<'a> {
 
 struct Collector<'a> {
     source: &'a [u8],
-    symbols: Vec<Symbol>,
-    id_counts: HashMap<String, usize>,
+    symbols: Symbols,
 }
 
 impl<'a> Collector<'a> {
     fn new(source: &'a [u8]) -> Self {
         Self {
             source,
-            symbols: Vec::new(),
-            id_counts: HashMap::new(),
+            symbols: Symbols::default(),
         }
     }
 
@@ -145,7 +142,7 @@ impl<'a> Collector<'a> {
             .trim_end_matches(';')
             .trim()
             .to_string();
-        self.push_symbol(SymbolDraft {
+        self.symbols.push(SymbolDraft {
             kind: scope.function_kind(),
             qualified_name: scope.qualify(&name),
             signature_text,
@@ -203,7 +200,7 @@ impl<'a> Collector<'a> {
                 hash_bytes(b""),
             ),
         };
-        self.push_symbol(SymbolDraft {
+        self.symbols.push(SymbolDraft {
             kind,
             qualified_name: scope.qualify(name),
             signature_text,
@@ -224,7 +221,7 @@ impl<'a> Collector<'a> {
             || signature_hash.clone(),
             |b| hash_normalized_node(b, self.source),
         );
-        self.push_symbol(SymbolDraft {
+        self.symbols.push(SymbolDraft {
             kind,
             qualified_name: scope.qualify(&name),
             signature_text: collapse_whitespace(raw),
@@ -247,7 +244,7 @@ impl<'a> Collector<'a> {
                 format!("{vis} use {import_path}")
             };
             let norm_hash = hash_bytes(signature_text.as_bytes());
-            self.push_symbol(SymbolDraft {
+            self.symbols.push(SymbolDraft {
                 kind: SymbolKind::Import,
                 qualified_name: scope.qualify(&import_path),
                 signature_text,
@@ -256,31 +253,6 @@ impl<'a> Collector<'a> {
                 raw_hash: raw_hash.clone(),
                 span,
             });
-        }
-    }
-
-    fn push_symbol(&mut self, draft: SymbolDraft) {
-        let symbol_id = self.next_symbol_id(draft.kind, &draft.qualified_name);
-        self.symbols.push(Symbol {
-            symbol_id,
-            kind: draft.kind,
-            qualified_name: draft.qualified_name,
-            signature_text: draft.signature_text,
-            signature_hash: draft.signature_hash,
-            body_hash: draft.body_hash,
-            raw_hash: draft.raw_hash,
-            span: draft.span,
-        });
-    }
-
-    fn next_symbol_id(&mut self, kind: SymbolKind, qualified_name: &str) -> String {
-        let base = format!("{}::{qualified_name}", kind.as_str());
-        let count = self.id_counts.entry(base.clone()).or_insert(0);
-        *count += 1;
-        if *count == 1 {
-            base
-        } else {
-            format!("{base}#{count}")
         }
     }
 }

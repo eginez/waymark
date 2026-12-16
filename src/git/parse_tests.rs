@@ -105,6 +105,15 @@ fn parse_diff_raw_z_parses_added_modified_deleted_renamed() {
 }
 
 #[test]
+fn gitlinks_do_not_have_blob_shas() {
+    let raw = format!(":160000 160000 {SHA_A} {SHA_B} M\0vendor\0");
+    let files = parse_diff_raw_z(raw.as_bytes()).expect("valid gitlink diff");
+    assert_eq!(files[0].status, FileStatus::Modified);
+    assert_eq!(files[0].old_blob_sha, None);
+    assert_eq!(files[0].new_blob_sha, None);
+}
+
+#[test]
 fn parse_diff_raw_z_rejects_malformed_input() {
     assert!(parse_diff_raw_z(b"not-a-header\0path\0").is_err());
     assert!(parse_diff_raw_z(b":100644 100644\0path\0").is_err());

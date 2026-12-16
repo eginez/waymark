@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::IsTerminal;
 use std::process::ExitCode;
 
-use crate::cli::partition::{BlobRef, partition_changed_files};
+use crate::cli::partition::{BlobRef, partition_changed_files, triage_blob_shas};
 use crate::cli::{Cli, ColorMode, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
 use crate::diff::{DiffInput, compute_diff};
 use crate::domain::BlobSymbols;
@@ -96,13 +96,14 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<Stri
 
     let range = git.resolve_range(args.range.as_deref())?;
     let changed = git.changed_files(&range)?;
-    let partitioned = partition_changed_files(&changed);
+    let blob_contents = git.read_blobs(&triage_blob_shas(&changed))?;
+    let partitioned = partition_changed_files(&changed, &blob_contents);
 
-    let blob_contents = ensure_blobs_indexed(
-        git,
+    ensure_blobs_indexed(
         store.as_ref(),
         &partitioned.base_refs,
         &partitioned.head_refs,
+        &blob_contents,
     )?;
     let base_blobs = load_and_link(store.as_ref(), &range.base, &partitioned.base_refs)?;
     let head_blobs = load_and_link(store.as_ref(), &range.head, &partitioned.head_refs)?;
@@ -114,6 +115,9 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<Stri
         blob_contents,
         code_files_touched: partitioned.code_files_touched,
         unsupported_files: partitioned.unsupported_files,
+        generated_files: partitioned.generated_files,
+        added_files: partitioned.added_files,
+        exports_only: args.exports_only,
     });
 
     if args.json {
@@ -124,28 +128,17 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<Stri
 }
 
 fn ensure_blobs_indexed(
-    git: &dyn GitStore,
     store: &dyn GraphStore,
     base_refs: &[BlobRef],
     head_refs: &[BlobRef],
-) -> Result<HashMap<String, Vec<u8>>> {
-    let mut all_shas: Vec<String> = Vec::new();
-    let mut missing: Vec<&BlobRef> = Vec::new();
+    contents: &HashMap<String, Vec<u8>>,
+) -> Result<()> {
     let mut seen = HashSet::new();
 
     for blob_ref in base_refs.iter().chain(head_refs.iter()) {
-        if !seen.insert(blob_ref.blob_sha.as_str()) {
+        if !seen.insert(blob_ref.blob_sha.as_str()) || store.has_blob(&blob_ref.blob_sha)? {
             continue;
         }
-        all_shas.push(blob_ref.blob_sha.clone());
-        if !store.has_blob(&blob_ref.blob_sha)? {
-            missing.push(blob_ref);
-        }
-    }
-
-    let contents = git.read_blobs(&all_shas)?;
-
-    for blob_ref in missing {
         let bytes = contents.get(&blob_ref.blob_sha).ok_or_else(|| {
             WaymarkError::Git(format!("missing blob content for {}", blob_ref.blob_sha))
         })?;
@@ -154,7 +147,7 @@ fn ensure_blobs_indexed(
         store.save_blob_symbols(&symbols)?;
     }
 
-    Ok(contents)
+    Ok(())
 }
 
 fn load_and_link(

@@ -52,9 +52,12 @@ pub struct DiffArgs {
     /// Emit deterministic, machine-readable JSON output.
     #[arg(long)]
     pub json: bool,
-    /// Expand collapsed moved, renamed, and cosmetic symbols in terminal output.
+    /// List collapsed moved, renamed, and cosmetic symbols and generated files in terminal output.
     #[arg(long)]
     pub show_noise: bool,
+    /// Show only exported Go or public Rust symbols in newly added files.
+    #[arg(long)]
+    pub exports_only: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, Args)]
@@ -134,20 +137,29 @@ mod tests {
                 range: None,
                 json: false,
                 show_noise: false,
+                exports_only: false,
             })
         );
     }
 
     #[test]
     fn parses_diff_with_range_and_flags() {
-        let cli = Cli::try_parse_from(["waymark", "diff", "main..HEAD", "--json", "--show-noise"])
-            .expect("diff with range and flags should parse");
+        let cli = Cli::try_parse_from([
+            "waymark",
+            "diff",
+            "main..HEAD",
+            "--json",
+            "--show-noise",
+            "--exports-only",
+        ])
+        .expect("diff with range and flags should parse");
         assert_eq!(
             cli.command,
             Command::Diff(DiffArgs {
                 range: Some("main..HEAD".to_string()),
                 json: true,
                 show_noise: true,
+                exports_only: true,
             })
         );
     }
@@ -162,6 +174,7 @@ mod tests {
                 range: Some("HEAD~2".to_string()),
                 json: false,
                 show_noise: false,
+                exports_only: false,
             })
         );
     }
