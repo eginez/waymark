@@ -24,6 +24,12 @@ fn repo_with_files(files: &[(&str, &str)]) -> TempDir {
     dir
 }
 
+fn repo_with_edit(path: &str, old: &str, new: &str) -> TempDir {
+    let repo = repo_with_files(&[(path, old)]);
+    commit_files(repo.path(), &[(path, new)], "edit members");
+    repo
+}
+
 fn diff(root: &Path, flags: &[&str]) -> String {
     let output = Command::new(env!("CARGO_BIN_EXE_waymark"))
         .arg("-C")
@@ -85,6 +91,8 @@ func NewName() int { return 4 }
     );
 
     assert_go_changes(&diff_json(repo.path(), &[]));
+    let terminal = diff(repo.path(), &[]);
+    assert!(terminal.contains("      - func Signature() int\n      + func Signature(v int) int"));
 }
 
 fn assert_go_changes(report: &DiffReport) {
@@ -197,4 +205,90 @@ fn modified_files_rank_before_new_files_and_exports_only_keeps_public_symbols() 
     assert_eq!(report.imports[0].path, "z_existing.go");
     assert_eq!(report.logic_changes.len(), 1);
     assert_eq!(report.logic_changes[0].qualified_name, "helper");
+}
+
+#[test]
+fn elides_large_go_struct_diff_and_classifies_member_comments_as_cosmetic() {
+    let fields: String = (1..=12).map(|i| format!("  Field{i} int\n")).collect();
+    let old =
+        format!("package p\ntype Driver struct {{\n{fields}}}\ntype Note struct {{ X int }}\n");
+    let new = old.replace(
+        "}\ntype Note struct { X int }",
+        "  Enabled bool\n  Label string\n}\ntype Note struct { X /* note */ int }",
+    );
+    let repo = repo_with_edit("driver.go", &old, &new);
+    let terminal = diff(repo.path(), &[]);
+    assert!(terminal.contains(concat!(
+        "        type Driver struct {\n",
+        "      ... (11 unchanged)\n",
+        "          Field12 int\n",
+        "      +   Enabled bool\n",
+        "      +   Label string\n",
+        "        }",
+    )));
+
+    let report = diff_json(repo.path(), &[]);
+    assert_eq!(report.signature_changes.len(), 1);
+    let signature = &report.signature_changes[0];
+    assert_eq!(
+        signature.old_signature,
+        format!("type Driver struct {{\n{fields}}}")
+    );
+    assert_eq!(
+        signature.new_signature,
+        format!("type Driver struct {{\n{fields}  Enabled bool\n  Label string\n}}"),
+    );
+    assert_eq!(report.noise.len(), 1);
+    assert_eq!(report.noise[0].qualified_name, "Note");
+    assert_eq!(report.noise[0].change, ChangeKind::Cosmetic);
+}
+
+#[test]
+fn elides_rust_struct_and_enum_member_additions() {
+    let old = "pub struct Driver<T> { a: T, b: T, c: T, d: T }\n\
+               pub enum Mode { A, B, C, D }\n";
+    let new = old
+        .replace("d: T", "d: T, #[cfg(test)] e: /* extra */ T")
+        .replace("C, D", "C, D, E { value: /* payload */ u8 }");
+    let repo = repo_with_edit("driver.rs", old, &new);
+    let terminal = diff(repo.path(), &[]);
+    assert!(terminal.contains(concat!(
+        "        pub struct Driver<T> {\n",
+        "      ... (3 unchanged)\n",
+        "          d: T,\n",
+        "      +   #[cfg(test)] e: T,\n",
+        "        }",
+    )));
+    assert!(terminal.contains(concat!(
+        "        pub enum Mode {\n",
+        "      ... (3 unchanged)\n",
+        "          D,\n",
+        "      +   E { value: u8 },\n",
+        "        }",
+    )));
+}
+
+#[test]
+fn shows_go_field_replacement_and_removal_in_separate_hunks() {
+    let fields: String = (1..=14).map(|i| format!("  Field{i} int\n")).collect();
+    let old = format!("package p\ntype Driver struct {{\n{fields}}}\n");
+    let new = old
+        .replace("Field5 int", "Field5 string")
+        .replace("  Field10 int\n", "");
+    let repo = repo_with_edit("driver.go", &old, &new);
+    let terminal = diff(repo.path(), &[]);
+    assert!(terminal.contains(concat!(
+        "        type Driver struct {\n",
+        "      ... (3 unchanged)\n",
+        "          Field4 int\n",
+        "      -   Field5 int\n",
+        "      +   Field5 string\n",
+        "          Field6 int\n",
+        "      ... (2 unchanged)\n",
+        "          Field9 int\n",
+        "      -   Field10 int\n",
+        "          Field11 int\n",
+        "      ... (3 unchanged)\n",
+        "        }",
+    )));
 }

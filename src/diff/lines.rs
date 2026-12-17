@@ -51,7 +51,9 @@ fn extract_span_lines(bytes: &[u8], span: Span) -> Vec<&str> {
 }
 
 pub(crate) fn count_line_diff(old: &[&str], new: &[&str]) -> (u32, u32) {
-    let (old_mid, new_mid) = trim_common_edges(old, new);
+    let (prefix, suffix) = common_line_edges(old, new);
+    let old_mid = &old[prefix..old.len() - suffix];
+    let new_mid = &new[prefix..new.len() - suffix];
     if old_mid.is_empty() && new_mid.is_empty() {
         return (0, 0);
     }
@@ -67,7 +69,7 @@ pub(crate) fn count_line_diff(old: &[&str], new: &[&str]) -> (u32, u32) {
     (added as u32, removed as u32)
 }
 
-fn trim_common_edges<'a>(old: &'a [&'a str], new: &'a [&'a str]) -> (&'a [&'a str], &'a [&'a str]) {
+pub(crate) fn common_line_edges(old: &[&str], new: &[&str]) -> (usize, usize) {
     let prefix = old
         .iter()
         .zip(new.iter())
@@ -81,10 +83,7 @@ fn trim_common_edges<'a>(old: &'a [&'a str], new: &'a [&'a str]) -> (&'a [&'a st
         .zip(new_rest.iter().rev())
         .take_while(|(a, b)| a == b)
         .count();
-    (
-        &old_rest[..old_rest.len() - suffix],
-        &new_rest[..new_rest.len() - suffix],
-    )
+    (prefix, suffix)
 }
 
 fn lcs_len(a: &[&str], b: &[&str]) -> usize {

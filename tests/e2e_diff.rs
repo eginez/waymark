@@ -10,6 +10,7 @@ use waymark::cli::{Cli, ColorMode, Command as CliCommand, DiffArgs, QueryArgs, r
 use waymark::domain::DiffReport;
 use waymark::error::WaymarkError;
 use waymark::git::CliGitStore;
+use waymark::store::{GraphStore, RelateStore};
 
 fn write_initial_commit(root: &Path) {
     fs::create_dir_all(root.join("src")).expect("src dir");
@@ -34,7 +35,7 @@ pub fn unchanged_cosmetic(a: i32) -> i32 {
     .expect("write auth.rs");
     fs::write(
         root.join("src/billing.rs"),
-        "pub fn charge(amount: u64) -> u64 {\n    amount\n}\n",
+        "pub fn charge(amount: u64) -> u64 {\n    amount\n}\npub struct Bill { amount: u64 }\n",
     )
     .expect("write billing.rs");
     fs::write(root.join("README.md"), "# Initial\n").expect("write README.md");
@@ -71,6 +72,8 @@ pub fn unchanged_cosmetic(
 pub fn helper_moved(x: i32) -> i32 {
     x + 1
 }
+
+pub struct Bill { amount: u64, paid: bool }
 "#,
     )
     .expect("update billing.rs");
@@ -93,6 +96,7 @@ fn assert_terminal_diff(term_out: &str) {
     assert!(term_out.contains("signatures:"));
     assert!(term_out.contains("fn verify_token"));
     assert!(term_out.contains("src/billing.rs"));
+    assert!(term_out.contains("          amount: u64,\n      +   paid: bool,\n        }"));
     assert!(term_out.contains("logic:"));
     assert!(term_out.contains("fn charge"));
     assert!(term_out.contains("imports:"));
@@ -105,7 +109,7 @@ fn assert_json_report(json_out: &str) {
     let report: DiffReport = serde_json::from_str(json_out).expect("valid DiffReport JSON");
     assert_eq!(report.code_files_touched, 2);
     assert_eq!(report.unsupported_files, 1);
-    assert_eq!(report.signature_changes.len(), 1);
+    assert_eq!(report.signature_changes.len(), 2);
     assert_eq!(report.logic_changes.len(), 1);
     assert_eq!(report.imports.len(), 1);
     assert_eq!(report.moved_renamed_count(), 1);
@@ -118,6 +122,18 @@ fn make_cli(command: CliCommand) -> Cli {
         color: ColorMode::Never,
         command,
     }
+}
+
+fn flatten_base_bill_signature(db: &Path) {
+    let store = RelateStore::open(db).expect("open index");
+    store
+        .query_cypher(
+            "MATCH (s:Symbol {signature_text: 'pub struct Bill {\\n  amount: u64,\\n}'}) \
+             SET s.signature_text = 'pub struct Bill { amount: u64 }' \
+             RETURN s.signature_text",
+        )
+        .map(|result| assert_eq!(result.rows, [["pub struct Bill { amount: u64 }"]]))
+        .expect("simulate older cached signature");
 }
 
 #[test]
@@ -155,7 +171,12 @@ fn diff_works_ephemerally_before_init_and_persists_after_init() {
     );
 
     let term_out = run(&diff_cli, &git_store).expect("persisted diff should succeed");
-    assert_terminal_diff(&term_out);
+    assert_eq!(term_out, ephemeral_out);
+    flatten_base_bill_signature(&dir.path().join(".git/waymark/graph.rl"));
+    assert_eq!(
+        run(&diff_cli, &git_store).expect("diff with legacy signature"),
+        ephemeral_out,
+    );
 
     let json_cli = make_cli(CliCommand::Diff(DiffArgs {
         range: Some("HEAD~1..HEAD".to_string()),

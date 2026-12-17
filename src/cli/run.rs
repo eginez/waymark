@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use crate::cli::partition::{BlobRef, partition_changed_files, triage_blob_shas};
 use crate::cli::{Cli, ColorMode, Command, DiffArgs, QueryArgs, ensure_initialized, graph_db_path};
 use crate::diff::{DiffInput, compute_diff};
-use crate::domain::BlobSymbols;
+use crate::domain::{BlobSymbols, Language, SymbolKind};
 use crate::error::{Result, WaymarkError};
 use crate::extract::extractor_for;
 use crate::git::{CliGitStore, GitStore};
@@ -24,7 +24,6 @@ pub fn dispatch(cli: &Cli) -> Result<String> {
     run(cli, &git)
 }
 
-#[must_use]
 pub fn report_exit(result: Result<String>) -> ExitCode {
     match result {
         Ok(output) => {
@@ -105,8 +104,18 @@ fn run_diff(git: &dyn GitStore, args: &DiffArgs, use_color: bool) -> Result<Stri
         &partitioned.head_refs,
         &blob_contents,
     )?;
-    let base_blobs = load_and_link(store.as_ref(), &range.base, &partitioned.base_refs)?;
-    let head_blobs = load_and_link(store.as_ref(), &range.head, &partitioned.head_refs)?;
+    let base_blobs = load_and_link(
+        store.as_ref(),
+        &range.base,
+        &partitioned.base_refs,
+        &blob_contents,
+    )?;
+    let head_blobs = load_and_link(
+        store.as_ref(),
+        &range.head,
+        &partitioned.head_refs,
+        &blob_contents,
+    )?;
 
     let report = compute_diff(DiffInput {
         range: range.display,
@@ -139,11 +148,7 @@ fn ensure_blobs_indexed(
         if !seen.insert(blob_ref.blob_sha.as_str()) || store.has_blob(&blob_ref.blob_sha)? {
             continue;
         }
-        let bytes = contents.get(&blob_ref.blob_sha).ok_or_else(|| {
-            WaymarkError::Git(format!("missing blob content for {}", blob_ref.blob_sha))
-        })?;
-        let extractor = extractor_for(blob_ref.language);
-        let symbols = extractor.extract(&blob_ref.blob_sha, &blob_ref.path, bytes)?;
+        let symbols = extract_blob(blob_ref, contents)?;
         store.save_blob_symbols(&symbols)?;
     }
 
@@ -154,6 +159,7 @@ fn load_and_link(
     store: &dyn GraphStore,
     commit_sha: &str,
     refs: &[BlobRef],
+    contents: &HashMap<String, Vec<u8>>,
 ) -> Result<Vec<BlobSymbols>> {
     let mut result = Vec::with_capacity(refs.len());
     for blob_ref in refs {
@@ -166,7 +172,31 @@ fn load_and_link(
                     blob_ref.blob_sha
                 ))
             })?;
-        result.push(blob);
+        result.push(if has_flat_block(&blob) {
+            extract_blob(blob_ref, contents)?
+        } else {
+            blob
+        });
     }
     Ok(result)
+}
+
+fn extract_blob(blob_ref: &BlobRef, contents: &HashMap<String, Vec<u8>>) -> Result<BlobSymbols> {
+    let bytes = contents.get(&blob_ref.blob_sha).ok_or_else(|| {
+        WaymarkError::Git(format!("missing blob content for {}", blob_ref.blob_sha))
+    })?;
+    extractor_for(blob_ref.language).extract(&blob_ref.blob_sha, &blob_ref.path, bytes)
+}
+
+fn has_flat_block(blob: &BlobSymbols) -> bool {
+    blob.symbols.iter().any(|symbol| {
+        let block_kind = matches!(
+            (blob.language, symbol.kind),
+            (_, SymbolKind::Struct | SymbolKind::Enum)
+                | (Language::Go, SymbolKind::Trait | SymbolKind::TypeAlias)
+        );
+        let text = &symbol.signature_text;
+        // Current braced signatures are multiline or end in canonical empty braces.
+        block_kind && text.ends_with('}') && !text.contains('\n') && !text.ends_with(" {}")
+    })
 }

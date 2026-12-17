@@ -6,6 +6,7 @@ mod lines;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use crate::diff::imports::diff_imports;
+pub(crate) use crate::diff::lines::common_line_edges;
 use crate::diff::lines::{span_line_count, symbol_line_delta};
 use crate::domain::{
     BlobSymbols, ChangeKind, DiffReport, ImportChange, Language, NoiseItem, SignatureChange,

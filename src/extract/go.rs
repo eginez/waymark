@@ -3,7 +3,8 @@ use tree_sitter::{Node, Parser};
 use crate::domain::{BlobSymbols, Language, SymbolKind};
 use crate::error::{Result, WaymarkError};
 use crate::extract::syntax::{
-    SymbolDraft, Symbols, collapse_whitespace, field_text, node_bytes, node_span,
+    SymbolDraft, Symbols, block_signature, collapse_whitespace, field_text, node_bytes, node_span,
+    signature_fragment,
 };
 use crate::extract::{LanguageExtractor, hash_bytes, hash_normalized_node, hash_normalized_slice};
 
@@ -112,12 +113,43 @@ fn emit_type(node: Node<'_>, source: &[u8], symbols: &mut Symbols) {
     ) else {
         return;
     };
-    let kind = match (node.kind(), ty.kind()) {
-        ("type_spec", "struct_type") => SymbolKind::Struct,
-        ("type_spec", "interface_type") => SymbolKind::Trait,
-        _ => SymbolKind::TypeAlias,
+    let (kind, block) = match ty.kind() {
+        "struct_type" => (
+            SymbolKind::Struct,
+            Some(("struct", list_or_declaration(ty, "field_declaration_list"))),
+        ),
+        "interface_type" => (SymbolKind::Trait, Some(("interface", ty))),
+        _ => (SymbolKind::TypeAlias, None),
+    };
+    let is_alias = node.kind() == "type_alias";
+    let kind = if is_alias {
+        SymbolKind::TypeAlias
+    } else {
+        kind
     };
     let mut draft = declaration(node, source, kind, name, None);
+    if let Some((keyword, body)) = block {
+        let params = node
+            .child_by_field_name("type_parameters")
+            .map(|params| signature_fragment(params, source, params.end_byte()))
+            .unwrap_or_default();
+        let assignment = if is_alias { "= " } else { "" };
+        let members: Vec<_> = body
+            .named_children(&mut body.walk())
+            .filter(|child| {
+                matches!(
+                    child.kind(),
+                    "field_declaration" | "method_elem" | "type_elem"
+                )
+            })
+            .map(|child| signature_fragment(child, source, child.end_byte()))
+            .collect();
+        let name = &draft.qualified_name;
+        draft.signature_text = block_signature(
+            &format!("type {name}{params} {assignment}{keyword}"),
+            members,
+        );
+    }
     draft.body_hash = hash_normalized_node(ty, source);
     symbols.record(draft);
 }

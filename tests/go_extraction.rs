@@ -85,6 +85,43 @@ fn hashes_go_ast_without_comments_or_optional_separators() {
 }
 
 #[test]
+fn formats_go_block_signatures_without_comments_and_preserves_tags() {
+    let blob = extract(
+        r#"package p
+type Box[T any] struct {
+    // embedded
+    *pkg.Thing
+    A, B /* inline */   T `note:"one  two // literal"`
+}
+type Reader interface {
+    pkg.Base
+    Read(/* buffer */ b []byte)   (int, error) // inline
+}
+type Empty struct{/* empty */}
+type Marker interface{}
+type Alias = Box[int]
+type BlockAlias = struct{ X int }
+"#,
+    );
+    for (name, expected) in [
+        (
+            "Box",
+            "type Box[T any] struct {\n  *pkg.Thing\n  A, B T `note:\"one  two // literal\"`\n}",
+        ),
+        (
+            "Reader",
+            "type Reader interface {\n  pkg.Base\n  Read(b []byte) (int, error)\n}",
+        ),
+        ("Empty", "type Empty struct {}"),
+        ("Marker", "type Marker interface {}"),
+        ("Alias", "type Alias = Box[int]"),
+        ("BlockAlias", "type BlockAlias = struct {\n  X int\n}"),
+    ] {
+        assert_eq!(symbol(&blob, name).signature_text, expected);
+    }
+}
+
+#[test]
 fn normalizes_grouped_and_individual_imports() {
     let grouped = extract("package p\nimport (\n \"fmt\"\n . \"math\"\n _ \"embed\"\n)\n");
     let separate = extract("package p\nimport _ \"embed\"\nimport .  \"math\"\nimport \"fmt\"\n");

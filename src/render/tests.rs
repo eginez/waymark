@@ -244,3 +244,43 @@ fn renders_colored_inline_signature_diff_highlighting_only_changed_span() {
     assert!(rendered.contains("\x1b[1;32;48;5;22m83\x1b[0m"));
     assert!(rendered.contains("\x1b[1;32;48;5;22m, strict: bool\x1b[0m"));
 }
+
+#[test]
+fn block_diff_keeps_hunk_context_and_a_single_skipped_line() {
+    use super::style::{Palette, format_block_signature};
+
+    let old = "type Driver struct {\n  A int\n  B int\n  C int\n  D int\n  E int\n  F int\n  G int\n  H int\n  I int\n  J int\n  K int\n}";
+    let new = old.replace("D int", "D string").replace("  H int\n", "");
+    let rendered = format_block_signature(old, &new, Palette::new(false));
+    assert_eq!(
+        rendered.lines().collect::<Vec<_>>(),
+        [
+            "        type Driver struct {",
+            "      ... (2 unchanged)",
+            "          C int",
+            "      -   D int",
+            "      +   D string",
+            "          E int",
+            "          F int",
+            "          G int",
+            "      -   H int",
+            "          I int",
+            "      ... (2 unchanged)",
+            "        }",
+        ]
+    );
+}
+
+#[test]
+fn block_diff_dims_context_and_colors_changes() {
+    use super::style::{Palette, format_block_signature};
+
+    let old = "struct Record {\n  a: i32,\n  b: i32,\n  c: i32,\n  d: i32,\n}";
+    let new = old.replace("d: i32", "d: i64");
+    let rendered = format_block_signature(old, &new, Palette::new(true));
+    assert!(rendered.contains("        \x1b[2mstruct Record {\x1b[0m"));
+    assert!(rendered.contains("      \x1b[2m... (2 unchanged)\x1b[0m"));
+    assert!(rendered.contains("      \x1b[31m-   d: i32,\x1b[0m"));
+    assert!(rendered.contains("      \x1b[32m+   d: i64,\x1b[0m"));
+    assert!(rendered.ends_with("        \x1b[2m}\x1b[0m"));
+}

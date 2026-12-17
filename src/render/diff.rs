@@ -1,7 +1,7 @@
 use crate::domain::{ChangeKind, DiffReport, SignatureChange, SymbolChange};
 use crate::render::group::{FileGroup, collect_file_groups};
 use crate::render::noise::{render_header, render_noise};
-use crate::render::style::{Palette, format_signature_lines};
+use crate::render::style::{Palette, format_block_signature, format_signature_lines};
 
 const FILE_DIVIDER: &str = "────────────────────────────────────────────────────────────";
 
@@ -110,9 +110,14 @@ fn format_signed_line(
 
 fn format_signature(item: &SignatureChange, palette: Palette) -> String {
     let kind = palette.dim(item.kind.as_str());
-    let (old_line, new_line) =
-        format_signature_lines(&item.old_signature, &item.new_signature, palette);
-    format!("    {kind} {}\n{old_line}\n{new_line}", item.qualified_name)
+    let (old, new) = (&item.old_signature, &item.new_signature);
+    let lines = if old.contains('\n') || new.contains('\n') {
+        format_block_signature(old, new, palette)
+    } else {
+        let (old_line, new_line) = format_signature_lines(old, new, palette);
+        format!("{old_line}\n{new_line}")
+    };
+    format!("    {kind} {}\n{lines}", item.qualified_name)
 }
 
 fn format_logic(item: &SymbolChange, palette: Palette) -> String {

@@ -1,5 +1,7 @@
 use tree_sitter::Node;
 
+use crate::extract::syntax::is_comment;
+
 /// Computes the hex-encoded BLAKE3 digest of raw bytes.
 #[must_use]
 pub fn hash_bytes(bytes: &[u8]) -> String {
@@ -25,7 +27,7 @@ enum WalkEvent<'a> {
 }
 
 fn is_ignorable(node: Node<'_>) -> bool {
-    matches!(node.kind(), "line_comment" | "block_comment" | "comment")
+    is_comment(node)
         || (!node.is_named() && node.kind() == ",")
         || (matches!(node.kind(), ";" | "\n" | "\0") && node.parent().is_some_and(is_go_list))
 }

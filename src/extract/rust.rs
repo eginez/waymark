@@ -7,7 +7,8 @@ use crate::extract::hash::{hash_bytes, hash_normalized_node, hash_normalized_sli
 use crate::extract::rust_scope::Scope;
 use crate::extract::rust_use::{flatten_use_declaration, use_visibility_prefix};
 use crate::extract::syntax::{
-    SymbolDraft, Symbols, collapse_whitespace, field_text, node_bytes, node_span,
+    SymbolDraft, Symbols, block_signature, collapse_whitespace, field_text, node_bytes, node_span,
+    signature_fragment,
 };
 
 /// Tree-sitter based symbol extractor for Rust source blobs.
@@ -217,14 +218,22 @@ impl<'a> Collector<'a> {
         };
         let raw = node_bytes(node, self.source);
         let signature_hash = hash_normalized_node(node, self.source);
-        let body_hash = node.child_by_field_name("body").map_or_else(
+        let body = node.child_by_field_name("body");
+        let body_hash = body.map_or_else(
             || signature_hash.clone(),
             |b| hash_normalized_node(b, self.source),
         );
         self.symbols.record(SymbolDraft {
             kind,
             qualified_name: scope.qualify(&name),
-            signature_text: collapse_whitespace(raw),
+            signature_text: body
+                .filter(|body| {
+                    matches!(body.kind(), "field_declaration_list" | "enum_variant_list")
+                })
+                .map_or_else(
+                    || collapse_whitespace(raw),
+                    |body| braced_item_signature(node, body, self.source),
+                ),
             signature_hash,
             body_hash,
             raw_hash: hash_bytes(raw),
@@ -255,6 +264,27 @@ impl<'a> Collector<'a> {
             });
         }
     }
+}
+
+fn braced_item_signature(node: Node<'_>, body: Node<'_>, source: &[u8]) -> String {
+    let header = signature_fragment(node, source, body.start_byte());
+    let mut members = Vec::new();
+    let mut member = String::new();
+    for child in body.named_children(&mut body.walk()) {
+        match child.kind() {
+            "attribute_item" => {
+                member.push_str(&signature_fragment(child, source, child.end_byte()));
+                member.push(' ');
+            }
+            "field_declaration" | "enum_variant" => {
+                member.push_str(&signature_fragment(child, source, child.end_byte()));
+                member.push(',');
+                members.push(std::mem::take(&mut member));
+            }
+            _ => {}
+        }
+    }
+    block_signature(&header, members)
 }
 
 fn push_children<'a>(node: Node<'a>, scope: &Scope, stack: &mut Vec<WorkItem<'a>>) {

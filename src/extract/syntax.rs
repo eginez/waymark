@@ -60,6 +60,67 @@ pub(crate) fn collapse_whitespace(bytes: &[u8]) -> String {
         .join(" ")
 }
 
+pub(crate) fn is_comment(node: Node<'_>) -> bool {
+    matches!(node.kind(), "line_comment" | "block_comment" | "comment")
+}
+
+pub(crate) fn signature_fragment(node: Node<'_>, source: &[u8], end: usize) -> String {
+    let mut output = String::new();
+    let mut offset = node.start_byte();
+    let mut stack = vec![node];
+    while let Some(child) = stack.pop() {
+        if child.start_byte() >= end {
+            break;
+        }
+        if is_comment(child) || child.kind().ends_with("string_literal") {
+            push_code(&mut output, &source[offset..child.start_byte()]);
+            offset = child.end_byte().min(end);
+            if is_comment(child) {
+                push_code(&mut output, b" ");
+            } else {
+                let literal = String::from_utf8_lossy(&source[child.start_byte()..offset]);
+                output.push_str(&literal.replace('\r', "\\r").replace('\n', "\\n"));
+            }
+        } else {
+            stack.extend(
+                (0..child.named_child_count())
+                    .rev()
+                    .filter_map(|i| child.named_child(i)),
+            );
+        }
+    }
+    push_code(&mut output, &source[offset..end]);
+    output.truncate(output.trim_end().len());
+    output
+}
+
+fn push_code(output: &mut String, bytes: &[u8]) {
+    for ch in String::from_utf8_lossy(bytes).chars() {
+        if !ch.is_whitespace() {
+            if matches!(ch, ')' | ']' | ',' | ';') && output.ends_with(' ') {
+                output.pop();
+            }
+            output.push(ch);
+        } else if !output.is_empty() && !output.ends_with([' ', '(', '[']) {
+            output.push(' ');
+        }
+    }
+}
+
+pub(crate) fn block_signature(header: &str, members: impl IntoIterator<Item = String>) -> String {
+    let mut signature = format!("{header} {{");
+    let mut members = members.into_iter().peekable();
+    if members.peek().is_some() {
+        for member in members {
+            signature.push_str("\n  ");
+            signature.push_str(&member);
+        }
+        signature.push('\n');
+    }
+    signature.push('}');
+    signature
+}
+
 pub(crate) fn node_span(node: Node<'_>) -> Span {
     let start_line = u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX);
     let end_line = u32::try_from(node.end_position().row + 1).unwrap_or(u32::MAX);

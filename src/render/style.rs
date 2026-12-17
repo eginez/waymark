@@ -1,5 +1,7 @@
 //! Pure ANSI styling and inline signature diff highlighting.
 
+use crate::diff::common_line_edges;
+
 const RESET: &str = "\x1b[0m";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +79,90 @@ pub(crate) fn format_signature_lines(old: &str, new: &str, palette: Palette) -> 
         palette.dim(new_suffix),
     );
     (old_line, new_line)
+}
+
+pub(crate) fn format_block_signature(old: &str, new: &str, palette: Palette) -> String {
+    let old: Vec<_> = old.split('\n').collect();
+    let new: Vec<_> = new.split('\n').collect();
+    let mut lines = Vec::new();
+    for run in line_diff(&old, &new).chunk_by(|a, b| a.0 == b.0) {
+        if let [(LineChange::Equal, first), middle @ .., (_, last)] = run
+            && middle.len() > 1
+        {
+            lines.push(LineChange::Equal.format(first, palette));
+            lines.push(format!(
+                "      {}",
+                palette.dim(&format!("... ({} unchanged)", middle.len()))
+            ));
+            lines.push(LineChange::Equal.format(last, palette));
+        } else {
+            lines.extend(
+                run.iter()
+                    .map(|&(change, line)| change.format(line, palette)),
+            );
+        }
+    }
+    lines.join("\n")
+}
+
+#[derive(PartialEq, Eq, Clone, Copy)]
+enum LineChange {
+    Equal,
+    Remove,
+    Add,
+}
+
+impl LineChange {
+    fn format(self, line: &str, palette: Palette) -> String {
+        let text = match self {
+            Self::Equal => format!("  {}", palette.dim(line)),
+            Self::Remove => palette.red(&format!("- {line}")),
+            Self::Add => palette.green(&format!("+ {line}")),
+        };
+        format!("      {text}")
+    }
+}
+
+fn line_diff<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<(LineChange, &'a str)> {
+    let (prefix, suffix) = common_line_edges(old, new);
+    let (start, rest) = old.split_at(prefix);
+    let (old, end) = rest.split_at(rest.len() - suffix);
+    let new = &new[prefix..new.len() - suffix];
+    let lcs = lcs_lengths(old, new);
+    let (mut i, mut j) = (0, 0);
+    let mut lines = Vec::new();
+    lines.extend(start.iter().map(|&line| (LineChange::Equal, line)));
+    while i < old.len() && j < new.len() {
+        if old[i] == new[j] {
+            lines.push((LineChange::Equal, old[i]));
+            i += 1;
+            j += 1;
+        } else if lcs[i + 1][j] >= lcs[i][j + 1] {
+            lines.push((LineChange::Remove, old[i]));
+            i += 1;
+        } else {
+            lines.push((LineChange::Add, new[j]));
+            j += 1;
+        }
+    }
+    lines.extend(old[i..].iter().map(|&line| (LineChange::Remove, line)));
+    lines.extend(new[j..].iter().map(|&line| (LineChange::Add, line)));
+    lines.extend(end.iter().map(|&line| (LineChange::Equal, line)));
+    lines
+}
+
+fn lcs_lengths(old: &[&str], new: &[&str]) -> Vec<Vec<usize>> {
+    let mut lengths = vec![vec![0; new.len() + 1]; old.len() + 1];
+    for i in (0..old.len()).rev() {
+        for j in (0..new.len()).rev() {
+            lengths[i][j] = if old[i] == new[j] {
+                1 + lengths[i + 1][j + 1]
+            } else {
+                lengths[i + 1][j].max(lengths[i][j + 1])
+            };
+        }
+    }
+    lengths
 }
 
 fn changed_span_bounds(old: &str, new: &str) -> (usize, usize) {
