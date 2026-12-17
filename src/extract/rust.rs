@@ -142,7 +142,7 @@ impl<'a> Collector<'a> {
             .trim_end_matches(';')
             .trim()
             .to_string();
-        self.symbols.push(SymbolDraft {
+        self.symbols.record(SymbolDraft {
             kind: scope.function_kind(),
             qualified_name: scope.qualify(&name),
             signature_text,
@@ -200,7 +200,7 @@ impl<'a> Collector<'a> {
                 hash_bytes(b""),
             ),
         };
-        self.symbols.push(SymbolDraft {
+        self.symbols.record(SymbolDraft {
             kind,
             qualified_name: scope.qualify(name),
             signature_text,
@@ -221,7 +221,7 @@ impl<'a> Collector<'a> {
             || signature_hash.clone(),
             |b| hash_normalized_node(b, self.source),
         );
-        self.symbols.push(SymbolDraft {
+        self.symbols.record(SymbolDraft {
             kind,
             qualified_name: scope.qualify(&name),
             signature_text: collapse_whitespace(raw),
@@ -244,7 +244,7 @@ impl<'a> Collector<'a> {
                 format!("{vis} use {import_path}")
             };
             let norm_hash = hash_bytes(signature_text.as_bytes());
-            self.symbols.push(SymbolDraft {
+            self.symbols.record(SymbolDraft {
                 kind: SymbolKind::Import,
                 qualified_name: scope.qualify(&import_path),
                 signature_text,

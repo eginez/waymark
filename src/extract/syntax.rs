@@ -21,7 +21,7 @@ pub(crate) struct Symbols {
 }
 
 impl Symbols {
-    pub(crate) fn push(&mut self, draft: SymbolDraft) {
+    pub(crate) fn record(&mut self, draft: SymbolDraft) {
         let base = format!("{}::{}", draft.kind.as_str(), draft.qualified_name);
         let count = self.id_counts.entry(base.clone()).or_default();
         *count += 1;

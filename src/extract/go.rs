@@ -79,7 +79,7 @@ fn emit_function(node: Node<'_>, source: &[u8], symbols: &mut Symbols) {
     } else {
         (SymbolKind::Function, name)
     };
-    symbols.push(declaration(
+    symbols.record(declaration(
         node,
         source,
         kind,
@@ -119,7 +119,7 @@ fn emit_type(node: Node<'_>, source: &[u8], symbols: &mut Symbols) {
     };
     let mut draft = declaration(node, source, kind, name, None);
     draft.body_hash = hash_normalized_node(ty, source);
-    symbols.push(draft);
+    symbols.record(draft);
 }
 
 fn emit_binding(node: Node<'_>, source: &[u8], symbols: &mut Symbols, kind: SymbolKind) {
@@ -127,7 +127,7 @@ fn emit_binding(node: Node<'_>, source: &[u8], symbols: &mut Symbols, kind: Symb
     for child in node.named_children(&mut node.walk()) {
         if child.kind() == "identifier" {
             let name = collapse_whitespace(node_bytes(child, source));
-            symbols.push(declaration(node, source, kind, name, value));
+            symbols.record(declaration(node, source, kind, name, value));
         }
     }
 }
@@ -175,7 +175,7 @@ fn emit_imports(node: Node<'_>, source: &[u8], symbols: &mut Symbols) {
         };
         let signature_text = format!("import {qualified_name}");
         let hash = hash_bytes(signature_text.as_bytes());
-        symbols.push(SymbolDraft {
+        symbols.record(SymbolDraft {
             kind: SymbolKind::Import,
             qualified_name,
             signature_text,
