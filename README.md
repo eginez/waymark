@@ -119,7 +119,7 @@ Organized using [Diátaxis](https://diataxis.fr/) — see [docs/README.md](docs/
 
 ## Development
 
-> **Status:** `v0.1.0` — Rust and Go symbol-level semantic diff, noise collapse, embedded Relate graph, and Cypher queries.
+> **Status:** `v0.2.0` — Rust and Go symbol-level semantic diff, noise collapse, embedded Relate graph, and Cypher queries.
 
 ```bash
 cargo fmt --check
